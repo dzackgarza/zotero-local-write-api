@@ -9,30 +9,37 @@ ai_review_ci_local_delegation := "global-justfile"
 ai_review_ci_default_branch := "main"
 
 [doc("Validate supported staged file syntax through shared QC")]
+[private]
 test-commit:
     @just -f ~/ai-review-ci/justfiles/bun.just -d . test-commit
 
 [doc("Validate supported outgoing file syntax through shared QC")]
+[private]
 test-push:
     @just -f ~/ai-review-ci/justfiles/bun.just -d . test-push
 
 [doc("Run shared CI diagnostics including Bun tests, Biome and ESLint")]
+[private]
 test-ci:
     @just -f ~/ai-review-ci/justfiles/bun.just -d . test-ci
 
 [doc("Show the current version")]
+[private]
 version:
     @cat VERSION
 
 [doc("Type-check the TypeScript source")]
+[private]
 typecheck:
     bun tsc --noEmit
 
 [doc("Compile TypeScript and build the XPI (does not bump version or release).")]
+[private]
 build:
     uv run build.py --updates-out "$(mktemp -d)/updates.json"
 
 [doc("Live runtime proof against a real Zotero with the current XPI installed.")]
+[private]
 smoke-live:
     #!/usr/bin/env bash
     set -euo pipefail
@@ -49,6 +56,7 @@ smoke-live:
     uv run examples/live_smoke.py "${args[@]}"
 
 [doc("Build, install, and restart Zotero so the working-tree XPI is live (RESTARTS Zotero)")]
+[private]
 install-live:
     #!/usr/bin/env bash
     set -euo pipefail
@@ -219,10 +227,12 @@ _approve-sideloaded-addon profile_dir addon_id="local-write-api@dzackgarza.com":
     print(f"approved {{addon_id}} in {p}")
 
 [doc("Static OpenAPI contract check (lint + generated-drift + dispatch conformance)")]
+[private]
 openapi-check:
     bun run openapi:check
 
 [doc("Generic Schemathesis fuzz against a live Zotero (MUTATING: use a disposable profile)")]
+[private]
 schemathesis-fuzz-live:
     #!/usr/bin/env bash
     set -euo pipefail
@@ -237,43 +247,53 @@ schemathesis-fuzz-live:
     done
 
 [doc("Live proof of the generated TypeScript client wrapper (MUTATING)")]
+[private]
 client-live:
     ZOTERO_LOCAL_BASE_URL="${ZOTERO_LOCAL_BASE_URL:-http://127.0.0.1:23119}" \
     ZOTERO_LIBRARY_ID="${ZOTERO_LIBRARY_ID:-0}" \
     bun run client:live
 
 [doc("Live proof of import_from_url and resolve_url (MUTATING)")]
+[private]
 import-from-url-live:
     ZOTERO_LOCAL_BASE_URL="${ZOTERO_LOCAL_BASE_URL:-http://127.0.0.1:23119}" \
     ZOTERO_LIBRARY_ID="${ZOTERO_LIBRARY_ID:-0}" \
     bun run import-from-url:live
 
 [doc("Live proof of find_items_by_title and get_item_children (MUTATING)")]
+[private]
 item-lookup-live:
     ZOTERO_LOCAL_BASE_URL="${ZOTERO_LOCAL_BASE_URL:-http://127.0.0.1:23119}" \
     ZOTERO_LIBRARY_ID="${ZOTERO_LIBRARY_ID:-0}" \
     bun run item-lookup:live
 
 [doc("Stateful create/merge/restore/trash workflow proof against a live Zotero")]
+[private]
 schemathesis-stateful-live:
     uv run pytest tests/schemathesis/test_stateful.py -q
 
 [doc("Full live API proof: generic fuzz, stateful workflow, client wrapper, lookups, smoke.")]
+[private]
 api-live: schemathesis-fuzz-live schemathesis-stateful-live client-live item-lookup-live smoke-live
 
 [doc("Type-check the TypeScript source and run staged syntax validation")]
+[private]
 check: typecheck test-commit
 
 [doc("Release a patch version — bug fixes, infra, tooling (default)")]
+[private]
 release: (_release "patch")
 
 [doc("Release a minor version — new features or behaviour changes")]
+[private]
 release-minor: (_release "minor")
 
 [doc("Release a major version — breaking release line")]
+[private]
 release-major: (_release "major")
 
 [doc("Regenerate plugin icons via Replicate (requires REPLICATE_API_TOKEN)")]
+[private]
 gen-icons:
     #!/usr/bin/env python3
     import os, time, urllib.request, json
@@ -367,6 +387,7 @@ _require-write-token:
     bash dev/cloudflared/require-write-token.sh
 
 [doc("Create the named tunnel, route DNS, and write ~/.cloudflared/zotero-write.yml")]
+[private]
 tunnel-setup: _require-write-token
     #!/usr/bin/env bash
     set -euo pipefail
@@ -392,6 +413,7 @@ tunnel-setup: _require-write-token
     echo "Wrote {{ tunnel_config }} (tunnel ${uuid})"
 
 [doc("Install and start the systemd user unit that keeps the tunnel up")]
+[private]
 tunnel-install: _require-write-token
     mkdir -p ~/.config/systemd/user ~/.cloudflared
     cp dev/cloudflared/require-write-token.sh ~/.cloudflared/require-write-token.sh
@@ -402,18 +424,26 @@ tunnel-install: _require-write-token
     systemctl --user --no-pager status {{ tunnel_unit }}
 
 [doc("Show the tunnel unit status and tunnel info")]
+[private]
 tunnel-status:
     systemctl --user --no-pager status {{ tunnel_unit }}
     cloudflared tunnel info {{ tunnel_name }}
 
 [doc("Follow the tunnel unit logs")]
+[private]
 tunnel-logs:
     journalctl --user -u {{ tunnel_unit }} -f
 
 [doc("Restart the tunnel unit")]
+[private]
 tunnel-restart: _require-write-token
     systemctl --user restart {{ tunnel_unit }}
 
 [doc("Stop and disable the unit (the tunnel and DNS record survive)")]
+[private]
 tunnel-uninstall:
     systemctl --user disable --now {{ tunnel_unit }}
+
+[doc("Run one test file or an exact case in that file.")]
+test-file file case="":
+    @ai-test-focus --runner bun --file {{quote(file)}} {{if case == "" { "" } else { "--case " + quote(case) }}}
