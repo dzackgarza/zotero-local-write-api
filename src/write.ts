@@ -9,7 +9,7 @@ import {
   handleSetItemCollections,
   handleTrashCollection,
 } from "./collections";
-import { badRequest, isApiError } from "./errors";
+import { badRequest, errorText, isApiError } from "./errors";
 import { handleImportBibTeX, handleImportByIdentifier } from "./identifier-import";
 import { handleImportFromUrl } from "./import-from-url";
 import { handleCopyItem, handleMergeItems } from "./item-copy-merge";
@@ -144,16 +144,19 @@ export async function handleWriteRequest(data: unknown): Promise<EndpointResult>
     log("Received POST request to " + LOCAL_WRITE_PATH + " [operation=" + operationLabel + "]");
     return jsonResult(200, await runWrite(body));
   } catch (error) {
-    return writeError(error as Error, operationLabel, data);
+    return writeError(error, operationLabel, data);
   }
 }
 
 // The response for a write that failed: an unidentified source also carries its attempts.
-function writeError(error: Error, operationLabel: string, data: unknown): EndpointResult {
-  let msg = error.message;
-  let status = isApiError(error) ? error.status : 500;
+// The caught value is unknown, not necessarily an Error: handlers and Zotero's translator
+// framework can throw a string or another non-Error value. errorText always answers a
+// non-empty diagnostic, so the failure envelope never serializes without its error field.
+function writeError(error: unknown, operationLabel: string, data: unknown): EndpointResult {
+  let msg = errorText(error);
+  let status = apiStatus(error);
   log("Error in " + LOCAL_WRITE_PATH + " [operation=" + operationLabel + "]: " + msg);
-  if (error instanceof SourceNotIdentifiedError) {
+  if (isSourceNotIdentified(error)) {
     return jsonResult(
       status,
       errorResult(operationLabel, "identify_source", msg, {
@@ -164,4 +167,32 @@ function writeError(error: Error, operationLabel: string, data: unknown): Endpoi
     );
   }
   return jsonResult(status, errorResult(operationLabel, "write_endpoint", msg, { request: data }));
+}
+
+// The status of an ApiError, or 500. Reading a thrown value's prototype and status can
+// itself throw for a hostile object; the failure response still has to be rendered.
+function apiStatus(error: unknown): number {
+  let status = 500;
+  try {
+    if (isApiError(error)) {
+      status = error.status;
+    }
+  } catch {
+    // A hostile prototype gives no usable status; the ordinary 500 remains.
+    status = 500;
+  }
+  return status;
+}
+
+// `instanceof` reads a thrown value's prototype and can itself throw for a hostile
+// object; a failure response must still be rendered for such a value.
+function isSourceNotIdentified(error: unknown): error is SourceNotIdentifiedError {
+  let matches = false;
+  try {
+    matches = error instanceof SourceNotIdentifiedError;
+  } catch {
+    // A value with no readable prototype is not one of our errors.
+    matches = false;
+  }
+  return matches;
 }

@@ -207,7 +207,11 @@ components:
         stage:
           type: string
         error:
-          type: string
+          allOf:
+            - $ref: '#/components/schemas/NonBlankString'
+          description: >
+            Non-empty diagnostic text for the failure. The write endpoint renders the
+            caught value itself, including a thrown string or other non-Error value.
         details:
           type: object
           required:

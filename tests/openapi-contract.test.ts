@@ -28,6 +28,7 @@ interface SchemaNode {
   allOf: SchemaNode[];
   properties: Record<string, SchemaNode>;
   discriminator: { mapping: Record<string, string> };
+  pattern: string;
 }
 
 interface OpenAPIDoc {
@@ -309,6 +310,13 @@ describe("OpenAPI contract conformance", () => {
   it("success envelope requires details", () => {
     const successEnv = spec.components.schemas.SuccessEnvelope;
     expect(successEnv.required).toContain("details");
+  });
+
+  it("error response error is a non-blank string", () => {
+    const errorSchema = spec.components.schemas.ErrorResponse.properties.error;
+    const ref = errorSchema.allOf[0]?.$ref;
+    expect(ref).toBe("#/components/schemas/NonBlankString");
+    expect(spec.components.schemas.NonBlankString.pattern).toBe("\\S");
   });
 
   it("version response has all required nested fields", () => {
