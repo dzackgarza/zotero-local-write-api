@@ -138,22 +138,66 @@ function recordTranslatorFailures(search: ZoteroTranslateSearchApi): unknown[] {
   return failures;
 }
 
-// The status an HTTP failure carries. Zotero.HTTP's UnexpectedStatusException exposes it
-// (`zotero/zotero` chrome/content/zotero/xpcom/http.js), and a translator's requestText()
-// rejection passes that exception to complete(false, error).
-function httpStatusOf(error: unknown): number | null {
+// The hosts of the arXiv API. The arXiv.org search translator requests
+// https://export.arxiv.org/api/query (zotero/translators arXiv.org.js `doSearch`), and
+// arxiv.org is the API's own domain. A different service can answer 403 for a URL that
+// merely contains an arXiv DOI, so the origin, not the diagnostic text, decides whether
+// the arXiv API refused the request.
+const ARXIV_API_HOSTS = ["arxiv.org", "export.arxiv.org"];
+
+function isArxivApiHost(hostname: string): boolean {
+  let host = hostname.toLowerCase();
+  return ARXIV_API_HOSTS.some((allowed) => host === allowed || host.endsWith("." + allowed));
+}
+
+// The HTTP status and request host an error carries. Zotero.HTTP's
+// UnexpectedStatusException exposes its own `status` and `url` properties
+// (`zotero/zotero` chrome/content/zotero/xpcom/http.js), and a translator's
+// requestText() rejection passes that exception to complete(false, error).
+type HttpFailure = { status: number; hostname: string | null };
+
+function httpFailureOf(error: unknown): HttpFailure | null {
   if (typeof error !== "object" || error === null) {
     return null;
   }
-  // Read the own property descriptor, not the value: a getter is not needed here and a
-  // hostile getter must not stop the failure response from being rendered.
-  let status = Object.getOwnPropertyDescriptor(error, "status")?.value as unknown;
-  return typeof status === "number" ? status : null;
+  // Read own property descriptors, not values: a hostile getter must not stop the failure
+  // response from being rendered.
+  let status = ownProperty(error, "status");
+  if (typeof status !== "number") {
+    return null;
+  }
+  return { status, hostname: hostnameOf(ownProperty(error, "url")) };
+}
+
+function ownProperty(error: object, key: string): unknown {
+  let value: unknown;
+  try {
+    value = Object.getOwnPropertyDescriptor(error, key)?.value;
+  } catch {
+    // A proxy can reject the descriptor read; the failure response still renders.
+    value = undefined;
+  }
+  return value;
+}
+
+function hostnameOf(url: unknown): string | null {
+  if (typeof url !== "string" || url === "") {
+    return null;
+  }
+  let hostname: string | null = null;
+  try {
+    hostname = new URL(url).hostname;
+  } catch {
+    // A malformed URL names no host, so it cannot attribute an arXiv refusal.
+    hostname = null;
+  }
+  return hostname;
 }
 
 // The failure a caller sees for an identifier whose translation failed. The caught value
-// is carried as-is; a captured refusal is named as such only when a genuine HTTP 403
-// names the arXiv host. A no-result failure keeps the generic wording.
+// is carried as-is; a captured refusal is named as such only when a genuine HTTP 403 came
+// from an arXiv API host. A no-result failure, or a failure from another host, keeps the
+// generic wording and its own cause.
 function identifierFailure(identifier: Identifier, thrown: unknown, failures: unknown[]): Error {
   let texts: string[] = [];
   for (let value of [thrown, ...failures]) {
@@ -162,9 +206,10 @@ function identifierFailure(identifier: Identifier, thrown: unknown, failures: un
       texts.push(text);
     }
   }
-  let refused = [thrown, ...failures].some(
-    (failure) => httpStatusOf(failure) === 403 && /arxiv/i.test(errorText(failure)),
-  );
+  let refused = [thrown, ...failures].some((failure) => {
+    let http = httpFailureOf(failure);
+    return http?.status === 403 && http.hostname !== null && isArxivApiHost(http.hostname);
+  });
   let target = "identifier " + JSON.stringify(identifier);
   let summary = refused
     ? "arXiv API refused " + target + " with HTTP 403"

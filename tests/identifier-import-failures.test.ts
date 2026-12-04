@@ -12,7 +12,14 @@ function setGlobal(name: "PLUGIN_VERSION" | "LOCAL_WRITE_PATH" | "Zotero", value
   Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
 }
 
-type Scenario = "success" | "http-403" | "no-result" | "alternate" | "no-translator";
+type Scenario =
+  | "success"
+  | "http-403"
+  | "http-403-other-host"
+  | "http-403-lookalike-host"
+  | "no-result"
+  | "alternate"
+  | "no-translator";
 let scenario: Scenario = "success";
 let translateCalls = 0;
 
@@ -36,7 +43,11 @@ const resultItem: ItemJSON = {
   arXiv: "1111.3209",
 };
 
-function http403(): { message: string; status: number; url: string } {
+function http403(url = "https://export.arxiv.org/api/query?id_list=1111.3209&max_results=1"): {
+  message: string;
+  status: number;
+  url: string;
+} {
   // Zotero.HTTP.UnexpectedStatusException is an Error-like object, not an Error subclass:
   // its prototype is Object.create(Error.prototype) and it carries the response status and
   // URL alongside the message (zotero/zotero chrome/content/zotero/xpcom/http.js).
@@ -45,12 +56,19 @@ function http403(): { message: string; status: number; url: string } {
     status: number;
     url: string;
   };
-  error.message =
-    "HTTP GET https://export.arxiv.org/api/query?id_list=1111.3209&max_results=1 failed with status code 403";
+  error.message = `HTTP GET ${url} failed with status code 403`;
   error.status = 403;
-  error.url = "https://export.arxiv.org/api/query?id_list=1111.3209&max_results=1";
+  error.url = url;
   return error;
 }
+
+// A DOI resolver's 403 whose URL happens to contain the arXiv DOI. Its diagnostic text
+// contains "arxiv", but its origin does not, so it is not an arXiv API refusal.
+const CROSSREF_403_URL = "https://api.crossref.org/works/10.48550/arXiv.1111.3209";
+
+// A lookalike host: the suffix must match on a label boundary, not merely contain the
+// arXiv domain.
+const LOOKALIKE_403_URL = "https://evil-arxiv.org/api/query?id_list=1111.3209";
 
 function deferred<T>() {
   let resolvePromise!: (value: T) => void;
@@ -93,7 +111,13 @@ class FakeSearch {
       return this.pending.promise;
     }
     queueMicrotask(() => {
-      if (scenario === "http-403" || scenario === "alternate") {
+      if (scenario === "http-403") {
+        this.complete(false, http403());
+      } else if (scenario === "http-403-other-host") {
+        this.complete(false, http403(CROSSREF_403_URL));
+      } else if (scenario === "http-403-lookalike-host") {
+        this.complete(false, http403(LOOKALIKE_403_URL));
+      } else if (scenario === "alternate") {
         this.complete(false, http403());
       } else if (scenario === "no-result") {
         this.complete(false, undefined);
@@ -181,6 +205,29 @@ describe("import_by_identifier failure causes", () => {
     expect(payload.error).toContain("export.arxiv.org");
     // The thrown value is still carried, as the universal failure contract requires.
     expect(payload.error).toContain("No items returned from any translator");
+  });
+
+  it("does not attribute a different host's 403 to the arXiv API", async () => {
+    // The URL names the arXiv DOI, so its diagnostic text contains "arxiv"; only the
+    // structured origin can show that api.crossref.org answered, not the arXiv API.
+    scenario = "http-403-other-host";
+    const { status, payload } = await writeArxiv();
+    expect(status).toBe(500);
+    expect(payload.success).toBe(false);
+    expect(payload.error).not.toContain("arXiv API refused");
+    expect(payload.error).toContain("No item imported");
+    expect(payload.error).toContain("api.crossref.org");
+    expect(payload.error).toContain("status code 403");
+  });
+
+  it("does not treat a lookalike host as the arXiv API", async () => {
+    scenario = "http-403-lookalike-host";
+    const { status, payload } = await writeArxiv();
+    expect(status).toBe(500);
+    expect(payload.success).toBe(false);
+    expect(payload.error).not.toContain("arXiv API refused");
+    expect(payload.error).toContain("evil-arxiv.org");
+    expect(payload.error).toContain("status code 403");
   });
 
   it("does not fabricate a refusal for a genuine no-result failure", async () => {
