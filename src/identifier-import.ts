@@ -1,4 +1,4 @@
-import { badRequest, notFound } from "./errors";
+import { badRequest, errorText, isApiError, notFound } from "./errors";
 import { type FiledWork, fileWork, saveForTarget, saveWithItemSaver } from "./import-from-url";
 import { citationKeys, userCollectionIDs, userLibraryID } from "./library";
 import { normalizeStringList, requireNonEmptyString } from "./request-fields";
@@ -101,11 +101,75 @@ async function identifierSearch(identifier: Identifier): Promise<ZoteroTranslate
 // The works an identifier names, as item JSON; the translation saves nothing.
 async function translateIdentifier(identifier: Identifier): Promise<TranslatorItemJSON[]> {
   let search = await identifierSearch(identifier);
-  let works = await search.translate({ libraryID: false, saveAttachments: false });
+  let failures = recordTranslatorFailures(search);
+  let works: TranslatorItemJSON[];
+  try {
+    works = await search.translate({ libraryID: false, saveAttachments: false });
+  } catch (error) {
+    if (isApiError(error)) {
+      throw error;
+    }
+    throw identifierFailure(identifier, error, failures);
+  }
   if (works.length === 0) {
     throw notFound("No item found for identifier: " + JSON.stringify(identifier));
   }
   return works;
+}
+
+// Zotero.Translate.Search#complete receives the translator's own failure and, when the
+// last translator produced no item, replaces it with ERROR_NO_RESULTS before the
+// translate() promise rejects (translate.js `Zotero.Translate.Search#complete`). Recording
+// the failure on our own search instance keeps the genuine cause, such as an HTTP 403
+// from export.arxiv.org, for the failure response. The wrapper always delegates, so an
+// alternate translator is still tried exactly as before.
+function recordTranslatorFailures(search: ZoteroTranslateSearchApi): unknown[] {
+  let failures: unknown[] = [];
+  let complete = search.complete;
+  if (typeof complete !== "function") {
+    return failures;
+  }
+  search.complete = function (returnValue: boolean, error?: unknown) {
+    if (!returnValue && error !== undefined && error !== null) {
+      failures.push(error);
+    }
+    return complete.call(search, returnValue, error);
+  };
+  return failures;
+}
+
+// The status an HTTP failure carries. Zotero.HTTP's UnexpectedStatusException exposes it
+// (`zotero/zotero` chrome/content/zotero/xpcom/http.js), and a translator's requestText()
+// rejection passes that exception to complete(false, error).
+function httpStatusOf(error: unknown): number | null {
+  if (typeof error !== "object" || error === null) {
+    return null;
+  }
+  // Read the own property descriptor, not the value: a getter is not needed here and a
+  // hostile getter must not stop the failure response from being rendered.
+  let status = Object.getOwnPropertyDescriptor(error, "status")?.value as unknown;
+  return typeof status === "number" ? status : null;
+}
+
+// The failure a caller sees for an identifier whose translation failed. The caught value
+// is carried as-is; a captured refusal is named as such only when a genuine HTTP 403
+// names the arXiv host. A no-result failure keeps the generic wording.
+function identifierFailure(identifier: Identifier, thrown: unknown, failures: unknown[]): Error {
+  let texts: string[] = [];
+  for (let value of [thrown, ...failures]) {
+    let text = errorText(value);
+    if (!texts.includes(text)) {
+      texts.push(text);
+    }
+  }
+  let refused = [thrown, ...failures].some(
+    (failure) => httpStatusOf(failure) === 403 && /arxiv/i.test(errorText(failure)),
+  );
+  let target = "identifier " + JSON.stringify(identifier);
+  let summary = refused
+    ? "arXiv API refused " + target + " with HTTP 403"
+    : "No item imported for " + target;
+  return new Error(summary + ": " + texts.join("; "));
 }
 
 // Each work is filed as import_from_url files it: a work the library holds is answered

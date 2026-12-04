@@ -34,6 +34,11 @@ export type ZoteroTranslateSearchApi = {
   setIdentifier(identifier: Identifier): void;
   getTranslators(): Promise<unknown[]>;
   setTranslator(translators: unknown): void;
+  // Zotero.Translate.Search#complete is called with the translator's own failure before
+  // it replaces that failure with ERROR_NO_RESULTS when no translator produced an item
+  // (translate.js `Zotero.Translate.Search#complete`). Keeping the instance method
+  // reachable is the translation-boundary hook that preserves the real cause.
+  complete(returnValue: boolean, error?: unknown): void;
   translate(options: {
     libraryID: number;
     collections: number[] | false;
