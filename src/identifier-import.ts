@@ -143,11 +143,11 @@ function recordTranslatorFailures(search: ZoteroTranslateSearchApi): unknown[] {
 // arxiv.org is the API's own domain. A different service can answer 403 for a URL that
 // merely contains an arXiv DOI, so the origin, not the diagnostic text, decides whether
 // the arXiv API refused the request.
-const ARXIV_API_HOSTS = ["arxiv.org", "export.arxiv.org"];
+const arxivApiHosts = ["arxiv.org", "export.arxiv.org"];
 
 function isArxivApiHost(hostname: string): boolean {
   let host = hostname.toLowerCase();
-  return ARXIV_API_HOSTS.some((allowed) => host === allowed || host.endsWith("." + allowed));
+  return arxivApiHosts.some((allowed) => host === allowed || host.endsWith("." + allowed));
 }
 
 // The HTTP status and request host an error carries. Zotero.HTTP's
