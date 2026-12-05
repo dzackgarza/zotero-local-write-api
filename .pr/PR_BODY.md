@@ -1,0 +1,46 @@
+## Summary
+
+Closes #71.
+
+A failed `/write` request could serialize without an `error` field, and an `import_by_identifier` failure that came from an arXiv API refusal did not say so. This branch fixes both requirements.
+
+### Non-empty failure envelope
+
+- `src/write.ts` treats the caught value as `unknown` and renders it with `errorText`, so the `error` field is always present and non-empty.
+- `src/errors.ts` renders `Error` messages, non-empty strings, `null`/`undefined`, empty-message `Error`s, arbitrary objects (JSON, then `toString`), cyclic values, and hostile objects whose getters/prototype/`toString` throw, without making the error renderer itself throw.
+- `ApiError` status and `SourceNotIdentifiedError` details/attempts/remediation are preserved.
+- `openapi.yaml` now constrains `ErrorResponse.error` to a non-blank string.
+
+### arXiv refusal cause
+
+- `src/identifier-import.ts` captures the translator's genuine failure before `Zotero.Translate.Search#complete` replaces it with `No items returned from any translator`, then still delegates so alternate translators are tried exactly as before.
+- A refusal is attributed to arXiv only when the captured failure carries numeric status `403` **and** its structured request URL host matches `arxiv.org`/`export.arxiv.org` on a label boundary. A 403 from another host (for example `api.crossref.org` with an arXiv DOI in the URL) or a lookalike host (`evil-arxiv.org`) is reported with its own cause, not attributed to arXiv.
+- A genuine no-result answer is not turned into a fabricated refusal.
+
+## Runtime proof
+
+The behavior change was proven against a real local Zotero 8.0.1 instance, not only a package build.
+
+- Built `local-write-api-3.11.2.xpi` with `just build`.
+- Installed that exact file into the profile extension path and verified the hashes match:
+  - built: `335ce05311f621b720fd93135157eb8535892828b5c935e91a78e6bf7ed7e014`
+  - installed: `335ce05311f621b720fd93135157eb8535892828b5c935e91a78e6bf7ed7e014`
+- Restarted Zotero with `-purgecaches`; `GET /version` reported `version: 3.11.2` and the expected capabilities (`write`, `import_by_identifier`, `run_javascript`, `translators_ready: true`, …).
+- `EXPECTED_VERSION=3.11.2 just smoke-live` passed (`success: true`).
+- `just write-error-live` passed 6/6 against the installed add-on: ordinary `Error`, string, `null`, `undefined`, empty-message `Error`, non-`Error` object, plus a 400 `ApiError`; each asserted HTTP 500/400, `success: false`, and a non-empty string `error`.
+- `just identifier-failures-live` passed 5/5 against the installed add-on:
+  - forced arXiv-host HTTP 403 → `arXiv API refused … HTTP 403`, and the original `No items returned from any translator` value is still carried;
+  - `api.crossref.org` 403 whose URL contains an arXiv DOI → not attributed to arXiv;
+  - `evil-arxiv.org` 403 → not attributed to arXiv;
+  - empty arXiv feed → `No item imported` with no refusal/403 claim;
+  - real `arXiv:1111.3209` import succeeded.
+- The installed arXiv translator was the real `arXiv.org` translator (`translatorID ecddda2e-4fc6-4aea-9f17-ef3b56d7377a`, version 2026-05-19, `doSearch` requests `https://export.arxiv.org/api/query`), so the failure cases crossed the production translator/`Zotero.HTTP` boundary; only the network response was supplied.
+- The live failure cases run against an isolated disposable Zotero profile. Any item a failure case unexpectedly creates is recorded for cleanup before the assertion, pre-existing items are never touched, and a post-run library query confirmed no leftover item or scratch collection. The shared HTTP client is restored in `finally` and by an idempotent `afterAll`; a post-run check found no stub globals and a real `Zotero.HTTP.request` to `export.arxiv.org` returned 200.
+
+Static verification: `bun test` (38 pass), `bun run typecheck`, `bun run openapi:check` (exit 0), and `just check` all pass.
+
+## Honest scope note
+
+The original December 2 request is not reproduced, and this branch does not claim the installed translator received a 403 on that date. The proof establishes current behavior: a genuine arXiv-host HTTP 403 is reported accurately, a no-result response is not misreported as a refusal, and a different-origin failure is never attributed to arXiv.
+
+Closes #71
