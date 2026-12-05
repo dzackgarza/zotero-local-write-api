@@ -39,6 +39,19 @@ The behavior change was proven against a real local Zotero 8.0.1 instance, not o
 
 Static verification: `bun test` (38 pass), `bun run typecheck`, `bun run openapi:check` (exit 0), and `just check` all pass.
 
+### Re-verified at the current branch HEAD
+
+- `just build` reproduced the XPI with sha256 `335ce05311f621b720fd93135157eb8535892828b5c935e91a78e6bf7ed7e014`; the installed profile XPI is byte-identical.
+- Zotero was restarted with `-purgecaches`; `GET /version` returned `3.11.2` with `translators_ready: true` and the expected capabilities. The served `/openapi.yaml` carries `ErrorResponse.error` as `NonBlankString`.
+- `EXPECTED_VERSION=3.11.2 just smoke-live` returned `success: true`.
+- `just write-error-live` passed 6/6 and `just identifier-failures-live` passed 5/5 against the installed add-on.
+- Direct public `/write` probes produced:
+  - forced arXiv host 403 → `arXiv API refused … HTTP 403`, carrying the original `No items returned from any translator`;
+  - `api.crossref.org` 403 whose URL contains an arXiv DOI → `No item imported … status code 403`, not attributed to arXiv;
+  - empty arXiv feed → `No item imported`, no refusal claim;
+  - a thrown string → `error: "plain string failure"`, a thrown `null` → `error: "null"`, both HTTP 500 with `success: false`.
+- Post-run `run_javascript` found no stub globals; a real `Zotero.HTTP.request` to `export.arxiv.org` returned 200, and `find_items_by_title` for the imported title returned 0 matches.
+
 ## Honest scope note
 
 The original December 2 request is not reproduced, and this branch does not claim the installed translator received a 403 on that date. The proof establishes current behavior: a genuine arXiv-host HTTP 403 is reported accurately, a no-result response is not misreported as a refusal, and a different-origin failure is never attributed to arXiv.
