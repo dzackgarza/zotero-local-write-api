@@ -1,0 +1,168 @@
+/**
+ * Live proof of the `import_by_identifier` failure contract against the installed
+ * add-on:
+ *
+ *  - an arXiv API HTTP refusal reports that refusal and still carries the value the
+ *    translation framework rejected with;
+ *  - a 403 whose structured origin is another host is not attributed to arXiv, even
+ *    when its diagnostic text contains an arXiv DOI or a lookalike host name;
+ *  - a genuine no-result answer reports no item without inventing a refusal;
+ *  - a successful import of the same identifier family still succeeds.
+ *
+ * The failure cases supply a real `Zotero.HTTP.UnexpectedStatusException` (or an
+ * empty arXiv feed) at the HTTP boundary through the add-on's `run_javascript`
+ * endpoint. That is the boundary the arXiv translator itself crosses
+ * (`Zotero.Utilities.requestText` -> `Zotero.HTTP.request`), so the installed
+ * translator, the production identifier path and the write error boundary all run
+ * unchanged; only the response the network would give is supplied. The success case
+ * uses the real arXiv API.
+ *
+ * MUTATING: the success case writes into the library and trashes what it created.
+ * `just identifier-failures-live` runs this file by path; `bun test` does not collect
+ * it. It must run in its own process because it temporarily wraps Zotero's HTTP client.
+ */
+import { expect, test } from "bun:test";
+
+import { createZoteroLocalWriteClient } from "../../src/client";
+import { openImportSession } from "./import-session";
+import { liveSetting } from "./settings";
+
+const client = createZoteroLocalWriteClient(liveSetting("ZOTERO_LOCAL_BASE_URL"));
+const session = openImportSession();
+
+type Stub =
+  | { mode: "throw"; status: number; errorUrl: string | null }
+  | { mode: "respond"; body: string };
+
+const EMPTY_ARXIV_FEED =
+  '<?xml version="1.0" encoding="UTF-8"?><feed xmlns="http://www.w3.org/2005/Atom"></feed>';
+
+const PATCH = `
+  globalThis.__lwOriginalHttpRequest = globalThis.__lwOriginalHttpRequest || Zotero.HTTP.request;
+  globalThis.__lwStub = { mode: "throw", status: 403, errorUrl: null, body: null };
+  Zotero.HTTP.request = async function (method, url, options) {
+    const stub = globalThis.__lwStub;
+    const requested = String(url);
+    if (stub && requested.includes("export.arxiv.org")) {
+      if (stub.mode === "respond") {
+        return {
+          status: 200,
+          responseText: stub.body,
+          responseURL: requested,
+          getAllResponseHeaders: function () {
+            return "content-type: application/atom+xml; charset=UTF-8\\r\\n";
+          },
+          getResponseHeader: function (name) {
+            return /^content-type$/i.test(name) ? "application/atom+xml; charset=UTF-8" : null;
+          }
+        };
+      }
+      const reported = stub.errorUrl || requested;
+      const xhr = { status: stub.status, channel: null };
+      throw new Zotero.HTTP.UnexpectedStatusException(
+        xhr,
+        reported,
+        "HTTP " + method + " " + reported + " failed with status code " + stub.status
+      );
+    }
+    return globalThis.__lwOriginalHttpRequest.apply(this, arguments);
+  };
+  return "patched";
+`;
+
+const RESTORE = `
+  if (globalThis.__lwOriginalHttpRequest) {
+    Zotero.HTTP.request = globalThis.__lwOriginalHttpRequest;
+  }
+  delete globalThis.__lwOriginalHttpRequest;
+  delete globalThis.__lwStub;
+  return "restored";
+`;
+
+async function runJavaScript(code: string): Promise<void> {
+  const { data, error } = await client.POST("/write", {
+    body: { operation: "run_javascript", code },
+  });
+  if (error !== undefined) {
+    throw new Error(`run_javascript failed: ${error.stage}: ${error.error}`);
+  }
+  if (data === undefined || data.operation !== "run_javascript") {
+    throw new Error("run_javascript returned no run_javascript success");
+  }
+}
+
+/** Supply the arXiv HTTP response for the duration of `body`, then restore it. */
+async function withStubbedArxiv(stub: Stub, body: () => Promise<void>): Promise<void> {
+  await runJavaScript(PATCH);
+  try {
+    await runJavaScript(
+      `Object.assign(globalThis.__lwStub, ${JSON.stringify(stub)}); return "configured";`,
+    );
+    await body();
+  } finally {
+    await runJavaScript(RESTORE);
+  }
+}
+
+async function importIdentifier(identifier: string) {
+  return client.POST("/write", { body: { operation: "import_by_identifier", identifier } });
+}
+
+test("a forced arXiv API 403 reports the refusal and carries the thrown value", async () => {
+  await withStubbedArxiv({ mode: "throw", status: 403, errorUrl: null }, async () => {
+    const { data, error } = await importIdentifier("arXiv:2401.00001");
+    expect(data).toBeUndefined();
+    expect(error).toBeDefined();
+    expect(error?.success).toBe(false);
+    expect(error?.error).toContain("arXiv API refused");
+    expect(error?.error).toContain("HTTP 403");
+    expect(error?.error).toContain("export.arxiv.org");
+    // The value Zotero's search rejected with is still part of the diagnostic.
+    expect(error?.error).toContain("No items returned from any translator");
+  });
+});
+
+test("a 403 from another host is not attributed to arXiv", async () => {
+  // api.crossref.org's URL contains the arXiv DOI, so a text match on "arxiv" would
+  // wrongly call this an arXiv refusal. Only the structured origin can distinguish it.
+  const crossref = "https://api.crossref.org/works/10.48550/arXiv.2401.00002";
+  await withStubbedArxiv({ mode: "throw", status: 403, errorUrl: crossref }, async () => {
+    const { error } = await importIdentifier("arXiv:2401.00002");
+    expect(error?.success).toBe(false);
+    expect(error?.error).not.toContain("arXiv API refused");
+    expect(error?.error).toContain("No item imported");
+    expect(error?.error).toContain("api.crossref.org");
+    expect(error?.error).toContain("status code 403");
+  });
+});
+
+test("a lookalike host is not attributed to the arXiv API", async () => {
+  const lookalike = "https://evil-arxiv.org/api/query?id_list=2401.00003";
+  await withStubbedArxiv({ mode: "throw", status: 403, errorUrl: lookalike }, async () => {
+    const { error } = await importIdentifier("arXiv:2401.00003");
+    expect(error?.success).toBe(false);
+    expect(error?.error).not.toContain("arXiv API refused");
+    expect(error?.error).toContain("evil-arxiv.org");
+    expect(error?.error).toContain("status code 403");
+  });
+});
+
+test("a genuine no-result answer does not fabricate a refusal", async () => {
+  // arXiv answers an unknown ID with an empty atom feed, not an HTTP error.
+  await withStubbedArxiv({ mode: "respond", body: EMPTY_ARXIV_FEED }, async () => {
+    const { data, error } = await importIdentifier("arXiv:2401.00004");
+    expect(data).toBeUndefined();
+    expect(error?.success).toBe(false);
+    expect(error?.error).toContain("No item imported");
+    expect(error?.error).toContain("No items returned from any translator");
+    expect(error?.error).not.toContain("refused");
+    expect(error?.error).not.toContain("403");
+  });
+});
+
+test("a successful import of an arXiv identifier still succeeds", async () => {
+  const data = await session.importByIdentifier("arXiv:1111.3209");
+  expect(data.success).toBe(true);
+  expect(data.item_keys).toHaveLength(1);
+  expect(data.titles[0]).toBe("Shifted Symplectic Structures");
+});

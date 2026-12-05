@@ -260,6 +260,12 @@ import-from-url-live:
     ZOTERO_LIBRARY_ID="${ZOTERO_LIBRARY_ID:-0}" \
     bun run import-from-url:live
 
+[doc("Live proof of import_by_identifier failure causes (MUTATING)")]
+[private]
+identifier-failures-live:
+    ZOTERO_LOCAL_BASE_URL="${ZOTERO_LOCAL_BASE_URL:-http://127.0.0.1:23119}" \
+    bun run identifier-failures:live
+
 [doc("Live proof of find_items_by_title and get_item_children (MUTATING)")]
 [private]
 item-lookup-live:
@@ -274,7 +280,7 @@ schemathesis-stateful-live:
 
 [doc("Full live API proof: generic fuzz, stateful workflow, client wrapper, lookups, smoke.")]
 [private]
-api-live: schemathesis-fuzz-live schemathesis-stateful-live client-live item-lookup-live smoke-live
+api-live: schemathesis-fuzz-live schemathesis-stateful-live client-live item-lookup-live identifier-failures-live smoke-live
 
 [doc("Type-check the TypeScript source and run staged syntax validation")]
 [private]
