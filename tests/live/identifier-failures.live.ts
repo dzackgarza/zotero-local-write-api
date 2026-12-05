@@ -17,11 +17,15 @@
  * unchanged; only the response the network would give is supplied. The success case
  * uses the real arXiv API.
  *
- * MUTATING: the success case writes into the library and trashes what it created.
+ * MUTATING: the success case writes into the library and trashes what it created. A
+ * failure case that unexpectedly succeeds also records the items it created, so the
+ * session's `afterAll` trashes them too. Pre-existing items are never touched.
  * `just identifier-failures-live` runs this file by path; `bun test` does not collect
- * it. It must run in its own process because it temporarily wraps Zotero's HTTP client.
+ * it. It must run in its own process because it temporarily wraps Zotero's HTTP client;
+ * an `afterAll` restores it even when a case fails, and each restore verifies that the
+ * original client is back.
  */
-import { expect, test } from "bun:test";
+import { afterAll, expect, test } from "bun:test";
 
 import { createZoteroLocalWriteClient } from "../../src/client";
 import { openImportSession } from "./import-session";
@@ -38,7 +42,8 @@ const EMPTY_ARXIV_FEED =
   '<?xml version="1.0" encoding="UTF-8"?><feed xmlns="http://www.w3.org/2005/Atom"></feed>';
 
 const PATCH = `
-  globalThis.__lwOriginalHttpRequest = globalThis.__lwOriginalHttpRequest || Zotero.HTTP.request;
+  const original = globalThis.__lwOriginalHttpRequest || Zotero.HTTP.request;
+  globalThis.__lwOriginalHttpRequest = original;
   globalThis.__lwStub = { mode: "throw", status: 403, errorUrl: null, body: null };
   Zotero.HTTP.request = async function (method, url, options) {
     const stub = globalThis.__lwStub;
@@ -71,12 +76,16 @@ const PATCH = `
 `;
 
 const RESTORE = `
-  if (globalThis.__lwOriginalHttpRequest) {
-    Zotero.HTTP.request = globalThis.__lwOriginalHttpRequest;
+  const original = globalThis.__lwOriginalHttpRequest;
+  if (original) {
+    Zotero.HTTP.request = original;
   }
   delete globalThis.__lwOriginalHttpRequest;
   delete globalThis.__lwStub;
-  return "restored";
+  if (original && Zotero.HTTP.request !== original) {
+    throw new Error("Zotero.HTTP.request was not restored");
+  }
+  return original ? "restored" : "not-patched";
 `;
 
 async function runJavaScript(code: string): Promise<void> {
@@ -104,13 +113,35 @@ async function withStubbedArxiv(stub: Stub, body: () => Promise<void>): Promise<
   }
 }
 
-async function importIdentifier(identifier: string) {
-  return client.POST("/write", { body: { operation: "import_by_identifier", identifier } });
+/**
+ * Import an identifier whose translation the test expects to fail. If a regression makes
+ * the import succeed, the items it created are still recorded for the session's cleanup
+ * before the assertion fails; items already in the library are never recorded.
+ */
+async function importExpectingFailure(identifier: string) {
+  const reply = await client.POST("/write", {
+    body: { operation: "import_by_identifier", identifier },
+  });
+  const data = reply.data;
+  if (data !== undefined && data.operation === "import_by_identifier") {
+    session.track(data.item_keys.filter((_, index) => !data.existing[index]));
+  }
+  return reply;
 }
+
+// Best effort: restore the client if a case failed before its own `finally` ran. This is
+// idempotent, so a normal run reaches it already unpatched.
+afterAll(async () => {
+  try {
+    await runJavaScript(RESTORE);
+  } catch {
+    // Zotero is unreachable; there is no running process left to restore.
+  }
+});
 
 test("a forced arXiv API 403 reports the refusal and carries the thrown value", async () => {
   await withStubbedArxiv({ mode: "throw", status: 403, errorUrl: null }, async () => {
-    const { data, error } = await importIdentifier("arXiv:2401.00001");
+    const { data, error } = await importExpectingFailure("arXiv:2401.00001");
     expect(data).toBeUndefined();
     expect(error).toBeDefined();
     expect(error?.success).toBe(false);
@@ -127,7 +158,7 @@ test("a 403 from another host is not attributed to arXiv", async () => {
   // wrongly call this an arXiv refusal. Only the structured origin can distinguish it.
   const crossref = "https://api.crossref.org/works/10.48550/arXiv.2401.00002";
   await withStubbedArxiv({ mode: "throw", status: 403, errorUrl: crossref }, async () => {
-    const { error } = await importIdentifier("arXiv:2401.00002");
+    const { error } = await importExpectingFailure("arXiv:2401.00002");
     expect(error?.success).toBe(false);
     expect(error?.error).not.toContain("arXiv API refused");
     expect(error?.error).toContain("No item imported");
@@ -139,7 +170,7 @@ test("a 403 from another host is not attributed to arXiv", async () => {
 test("a lookalike host is not attributed to the arXiv API", async () => {
   const lookalike = "https://evil-arxiv.org/api/query?id_list=2401.00003";
   await withStubbedArxiv({ mode: "throw", status: 403, errorUrl: lookalike }, async () => {
-    const { error } = await importIdentifier("arXiv:2401.00003");
+    const { error } = await importExpectingFailure("arXiv:2401.00003");
     expect(error?.success).toBe(false);
     expect(error?.error).not.toContain("arXiv API refused");
     expect(error?.error).toContain("evil-arxiv.org");
@@ -150,7 +181,7 @@ test("a lookalike host is not attributed to the arXiv API", async () => {
 test("a genuine no-result answer does not fabricate a refusal", async () => {
   // arXiv answers an unknown ID with an empty atom feed, not an HTTP error.
   await withStubbedArxiv({ mode: "respond", body: EMPTY_ARXIV_FEED }, async () => {
-    const { data, error } = await importIdentifier("arXiv:2401.00004");
+    const { data, error } = await importExpectingFailure("arXiv:2401.00004");
     expect(data).toBeUndefined();
     expect(error?.success).toBe(false);
     expect(error?.error).toContain("No item imported");
