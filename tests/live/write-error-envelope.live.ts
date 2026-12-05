@@ -27,9 +27,10 @@ type FailureReply = {
 
 /** Throw `code`'s value from the production write handler and assert the failure envelope. */
 async function thrownFailure(code: string): Promise<FailureReply> {
-  const { data, error } = await client.POST("/write", {
+  const { data, error, response } = await client.POST("/write", {
     body: { operation: "run_javascript", code },
   });
+  expect(response.status).toBe(500);
   expect(data).toBeUndefined();
   expect(error).toBeDefined();
   const payload = error as FailureReply;
@@ -67,9 +68,10 @@ test("carries a non-Error object as its JSON form", async () => {
 });
 
 test("keeps the 400 status and message of an ApiError", async () => {
-  const { data, error } = await client.POST("/write", {
+  const { data, error, response } = await client.POST("/write", {
     body: { operation: "import_by_identifier", identifier: "not an identifier" },
   });
+  expect(response.status).toBe(400);
   expect(data).toBeUndefined();
   expect(error).toBeDefined();
   expect(error?.success).toBe(false);
