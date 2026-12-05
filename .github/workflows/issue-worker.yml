@@ -1,0 +1,25 @@
+name: Issue worker
+'on':
+  schedule:
+  - cron: 54 */2 * * *
+  workflow_dispatch:
+    inputs:
+      model:
+        description: OpenCode model
+        required: false
+        type: string
+        default: auto
+concurrency:
+  group: issue-worker
+  cancel-in-progress: false
+jobs:
+  work:
+    uses: dzackgarza/ai-review-ci/.github/workflows/_opencode.yml@main
+    permissions:
+      contents: write
+      pull-requests: write
+      issues: write
+      actions: write
+    with:
+      profile: bun
+      model: ${{ inputs.model || 'auto' }}
