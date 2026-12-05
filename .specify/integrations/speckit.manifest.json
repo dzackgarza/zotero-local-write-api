@@ -10,11 +10,11 @@
     ".specify/scripts/bash/setup-plan.sh": "d378ec66ba20d2da01c71dad8935062c1c27f0bba890be9a6d3dda52ea056a4e",
     ".specify/scripts/bash/create-new-feature.sh": "1e422acb000ab106b63ba1f9f9258bbcdc5b5c93f4e9f88588c0e671ad61b872",
     ".specify/scripts/bash/markdown_sections.py": "189e980b7c86f54c0886be57e3113cf47fc474467a08dff851144b5cc5e1fe39",
-    ".specify/templates/constitution-template.md": "ce7549540fa45543cca797a150201d868e64495fdff39dc38246fb17bd4024b3",
+    ".specify/templates/constitution-template.md": "d39d87bb71b7c6bbdf0d8e55fba5433193332dcfe7973f61b81461074cdac2be",
     ".specify/templates/checklist-template.md": "3f4124a13ffbc0c2d8e979d9a08248f29ce53cc6c324a8303a6ae0d231b78836",
-    ".specify/templates/spec-template.md": "3945437fc35cd30a5b2bf7beea680337c3516826d3efa5a6b92c4a7eca1ba28e",
-    ".specify/templates/tasks-template.md": "c731575d8099b3f871861186fbd1a592b51b2ba57fb99e1a0dab439ff6d5608f",
-    ".specify/templates/plan-template.md": "5ef0e4c97b36e9f91372dc6eb8e5a7e515af8958cf1a9286e43a1ebd9bd48540",
+    ".specify/templates/spec-template.md": "f2adbdd987b5a7c1654834ce0412eabeb67728ff75fa782829e38c7c62f6cf79",
+    ".specify/templates/tasks-template.md": "9a07136008bc852fc2fa3ee6113a75d1ce5076ab4356219be5873767d9b4e167",
+    ".specify/templates/plan-template.md": "1b655e3a6cee10432880474fb5ce7d2375581bbc70208c423b4711154a9cf532",
     ".specify/.gitignore": "0a61c5378b0bb2e0f85babff99c8b166f2170a2c12378cd17d929aa19296ec88"
   }
 }

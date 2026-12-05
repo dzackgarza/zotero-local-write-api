@@ -106,16 +106,16 @@
 ## Success Criteria *(mandatory)*
 
 <!--
-  ACTION REQUIRED: Define measurable success criteria.
-  These must be technology-agnostic and measurable.
+  ACTION REQUIRED: Define success criteria that a user or a test can observe.
+  They must be technology-agnostic. Give a number for time, volume or rate
+  only when the request gives that number.
 -->
 
 ### Measurable Outcomes
 
-- **SC-001**: [Measurable metric, e.g., "Users can complete account creation in under 2 minutes"]
-- **SC-002**: [Measurable metric, e.g., "System handles 1000 concurrent users without degradation"]
-- **SC-003**: [User satisfaction metric, e.g., "90% of users successfully complete primary task on first attempt"]
-- **SC-004**: [Business metric, e.g., "Reduce support tickets related to [X] by 50%"]
+- **SC-001**: [Observable outcome, e.g., "A user exports the selected records, and each one appears in the library with its title, its authors and its attached file"]
+- **SC-002**: [Observable outcome, e.g., "After a restart, the user sees the draft that was open"]
+- **SC-003**: [Observable outcome, e.g., "A search for a word in a title lists each record whose title has that word"]
 
 ## Assumptions
 
