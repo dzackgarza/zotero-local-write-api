@@ -25,10 +25,10 @@ type FailureReply = {
   error: string;
 };
 
-/** Throw `code`'s value from the production write handler and assert the failure envelope. */
-async function thrownFailure(code: string): Promise<FailureReply> {
+/** Throw `expression`'s value from the production write handler and assert the failure envelope. */
+async function thrownFailure(expression: string): Promise<FailureReply> {
   const { data, error, response } = await client.POST("/write", {
-    body: { operation: "run_javascript", code },
+    body: { operation: "run_javascript", code: `throw ${expression};` },
   });
   expect(response.status).toBe(500);
   expect(data).toBeUndefined();
@@ -42,29 +42,27 @@ async function thrownFailure(code: string): Promise<FailureReply> {
 }
 
 test("carries an ordinary Error message", async () => {
-  const payload = await thrownFailure('throw new Error("live ordinary failure");');
+  const payload = await thrownFailure('new Error("live ordinary failure")');
   expect(payload.stage).toBe("write_endpoint");
   expect(payload.error).toBe("live ordinary failure");
 });
 
 test("carries a non-empty string rejection", async () => {
-  const payload = await thrownFailure('throw "live translator exploded";');
+  const payload = await thrownFailure('"live translator exploded"');
   expect(payload.error).toBe("live translator exploded");
 });
 
 test("carries null and undefined without dropping the error field", async () => {
-  expect((await thrownFailure("throw null;")).error).toBe("null");
-  expect((await thrownFailure("throw undefined;")).error).toBe("undefined");
+  expect((await thrownFailure("null")).error).toBe("null");
+  expect((await thrownFailure("undefined")).error).toBe("undefined");
 });
 
 test("carries a non-empty error for an Error with no message", async () => {
-  expect((await thrownFailure('throw new Error("");')).error).toBe("Error");
+  expect((await thrownFailure('new Error("")')).error).toBe("Error");
 });
 
 test("carries a non-Error object as its JSON form", async () => {
-  expect((await thrownFailure('throw { code: 7, message: "" };')).error).toBe(
-    '{"code":7,"message":""}',
-  );
+  expect((await thrownFailure('{ code: 7, message: "" }')).error).toBe('{"code":7,"message":""}');
 });
 
 test("keeps the 400 status and message of an ApiError", async () => {

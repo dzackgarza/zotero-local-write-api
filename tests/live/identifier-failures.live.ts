@@ -134,8 +134,9 @@ async function importExpectingFailure(identifier: string) {
 afterAll(async () => {
   try {
     await runJavaScript(RESTORE);
-  } catch {
+  } catch (error) {
     // Zotero is unreachable; there is no running process left to restore.
+    process.stderr.write(`Could not restore the Zotero HTTP client: ${String(error)}\n`);
   }
 });
 
