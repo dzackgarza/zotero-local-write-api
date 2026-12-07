@@ -52,6 +52,14 @@ Static verification: `bun test` (38 pass), `bun run typecheck`, `bun run openapi
   - a thrown string → `error: "plain string failure"`, a thrown `null` → `error: "null"`, both HTTP 500 with `success: false`.
 - Post-run `run_javascript` found no stub globals; a real `Zotero.HTTP.request` to `export.arxiv.org` returned 200, and `find_items_by_title` for the imported title returned 0 matches.
 
+### Final re-run on a disposable Zotero 10.0.10 profile (2026-12-07)
+
+- `just build` again produced `local-write-api-3.11.2.xpi` with sha256 `335ce05311f621b720fd93135157eb8535892828b5c935e91a78e6bf7ed7e014`.
+- That exact XPI was installed into a fresh disposable profile and Zotero 10.0.10 started with `-purgecaches`; `GET /version` reported `3.11.2`, `translators_ready: true`, and the expected capabilities.
+- `EXPECTED_VERSION=3.11.2 just smoke-live` returned `success: true`.
+- `just write-error-live` passed 6/6 (55 assertions) and `just identifier-failures-live` passed 5/5 (25 assertions) against the installed add-on.
+- After the run, `run_javascript` reported no `__lwStub`/`__lwOriginalHttpRequest` globals and an unpatched `Zotero.HTTP.request`; `find_items_by_title` found no leftover imported or smoke item.
+
 ## Honest scope note
 
 The original December 2 request is not reproduced, and this branch does not claim the installed translator received a 403 on that date. The proof establishes current behavior: a genuine arXiv-host HTTP 403 is reported accurately, a no-result response is not misreported as a refusal, and a different-origin failure is never attributed to arXiv.
