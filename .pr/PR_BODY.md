@@ -59,6 +59,7 @@ Static verification: `bun test` (38 pass), `bun run typecheck`, `bun run openapi
 - `EXPECTED_VERSION=3.11.2 just smoke-live` returned `success: true`.
 - `just write-error-live` passed 6/6 (55 assertions) and `just identifier-failures-live` passed 5/5 (25 assertions) against the installed add-on.
 - After the run, `run_javascript` reported no `__lwStub`/`__lwOriginalHttpRequest` globals and an unpatched `Zotero.HTTP.request`; `find_items_by_title` found no leftover imported or smoke item.
+- Re-executed independently at HEAD `580b6df` on a fresh Zotero 10.0.10 profile: the built and installed XPI hashes both equal `335ce05311f621b720fd93135157eb8535892828b5c935e91a78e6bf7ed7e014`; `GET /version` returned `3.11.2` with `translators_ready: true`; `smoke-live` returned `success: true`; `write-error-live` passed 6/6 (55 assertions); `identifier-failures-live` passed 5/5 (25 assertions); the post-run stub check, real arXiv request (HTTP 200), and `find_items_by_title` cleanup check all passed.
 
 ## Honest scope note
 
