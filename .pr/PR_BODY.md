@@ -71,6 +71,16 @@ Static verification: `bun test` (38 pass), `bun run typecheck`, `bun run openapi
 - A post-run `run_javascript` probe found no `__lwStub`, `__lwStubWatchdog` or `__lwOriginalHttpRequest` globals, and a real `Zotero.HTTP.request` to `export.arxiv.org` returned HTTP 200.
 - `just write-error-live` passed 6/6 (55 assertions) and `EXPECTED_VERSION=3.11.2 just smoke-live` returned `success: true` on the same instance. The built and installed XPI both equal `66c4652ef4f8d0c22a9ff24d347282666abfe353f30847bfcb738451a6a4af31`; this change is test-only, so the add-on bundle is unchanged from the proven `1f208eb` build.
 
+### Re-verified at current HEAD `8087150` (2026-12-08)
+
+- `git diff --stat 1d782b0..8087150` shows only `.pr/PR_BODY.md`, so the add-on source is identical to the proven `1d782b0` build.
+- The running Zotero instance has the XPI installed at `/tmp/opencode/ztprofile/extensions/local-write-api@dzackgarza.com.xpi` with sha256 `66c4652ef4f8d0c22a9ff24d347282666abfe353f30847bfcb738451a6a4af31`.
+- `GET /version` returned `version: 3.11.2`, `healthy: true`, `translators_ready: true`, and capabilities including `write`, `import_by_identifier`, `run_javascript`, `import_bibtex`, and `openapi_spec`.
+- `EXPECTED_VERSION=3.11.2 just smoke-live` returned `success: true`.
+- `just write-error-live` passed 6/6 (55 assertions); `just identifier-failures-live` passed 6/6 (27 assertions) against the installed add-on.
+- Static: `bun run typecheck` exit 0; `bun test` 38 pass / 0 fail; `bun run openapi:check` exit 0 with 16/16 contract tests.
+- The served `/openapi.yaml` declares `ErrorResponse.error` as the direct `$ref` `NonBlankString` with `pattern: \S`.
+
 ### Independent live reproduction from the release tarball (2026-12-08, HEAD `1d782b0`)
 
 - Downloaded the official Zotero 10.0.10 Linux release tarball and started it under Xvfb with a fresh `-profile` and `-datadir`; installed the XPI built from this HEAD at `extensions/local-write-api@dzackgarza.com.xpi` in that profile.
