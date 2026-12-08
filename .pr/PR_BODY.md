@@ -94,6 +94,18 @@ Static verification: `bun test` (38 pass), `bun run typecheck`, `bun run openapi
 - The served `/openapi.yaml` declares `ErrorResponse.error` as the direct `$ref` `NonBlankString` with `pattern: \S`.
 - This entry is a docs-only change to this body; the add-on bundle hash above is unchanged by it.
 
+### Re-verified at current HEAD `d427757` (2026-12-08)
+
+- `git diff --stat 1d782b0..d427757` shows only `.pr/PR_BODY.md`, so the add-on source is identical to the proven `1d782b0` build.
+- `just build` wrote `local-write-api-3.11.2.xpi` with sha256 `66c4652ef4f8d0c22a9ff24d347282666abfe353f30847bfcb738451a6a4af31`.
+- That exact XPI is installed in a disposable Zotero 10.0.10 profile at `/tmp/opencode/zotero/lw-proof-disposable/extensions/local-write-api@dzackgarza.com.xpi`; the built and installed files have the same sha256.
+- `GET /version` returned `version: 3.11.2`, `healthy: true`, `translators_ready: true`, and the expected capabilities including `write`, `import_by_identifier`, `run_javascript`, `import_bibtex`, and `openapi_spec`.
+- `EXPECTED_VERSION=3.11.2 just smoke-live` returned `success: true`.
+- `just write-error-live` passed 6/6 (55 assertions).
+- `just identifier-failures-live` passed 6/6 (27 assertions), including the self-restoring stub case.
+- A post-run `run_javascript` probe found no `__lwStub`, `__lwStubWatchdog` or `__lwOriginalHttpRequest` globals and an unpatched `Zotero.HTTP.request`.
+- Static: `bun run typecheck` exit 0; `bun test` 38 pass / 0 fail; `bun run openapi:contract` 16 pass / 0 fail; `bun run openapi:lint` valid with one pre-existing warning.
+
 ## Honest scope note
 
 The original December 2 request is not reproduced, and this branch does not claim the installed translator received a 403 on that date. The proof establishes current behavior: a genuine arXiv-host HTTP 403 is reported accurately, a no-result response is not misreported as a refusal, and a different-origin failure is never attributed to arXiv.
