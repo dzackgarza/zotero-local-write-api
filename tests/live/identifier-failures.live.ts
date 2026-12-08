@@ -21,9 +21,15 @@
  * failure case that unexpectedly succeeds also records the items it created, so the
  * session's `afterAll` trashes them too. Pre-existing items are never touched.
  * `just identifier-failures-live` runs this file by path; `bun test` does not collect
- * it. It must run in its own process because it temporarily wraps Zotero's HTTP client;
- * an `afterAll` restores it even when a case fails, and each restore verifies that the
- * original client is back.
+ * it. It must run in its own process because it temporarily wraps Zotero's HTTP client.
+ *
+ * The wrapper is scoped to `export.arxiv.org` and has two teardowns. The fast one is the
+ * explicit restore in `finally`, repeated in `afterAll` for a case that failed early. The
+ * guarantee is the watchdog installed with the wrapper: Zotero restores its own client
+ * after a bounded delay even if this client process dies before it can ask. The suite
+ * exercises the watchdog on purpose, then makes a real arXiv request to prove the shared
+ * client is intact. Run these suites against a disposable Zotero profile so a regression
+ * cannot touch a real library.
  */
 import { afterAll, expect, test } from "bun:test";
 
@@ -43,12 +49,35 @@ const EMPTY_ARXIV_FEED =
 
 const PATCH = `
   const original = globalThis.__lwOriginalHttpRequest || Zotero.HTTP.request;
+  if (globalThis.__lwStubWatchdog) {
+    clearTimeout(globalThis.__lwStubWatchdog);
+    delete globalThis.__lwStubWatchdog;
+  }
   globalThis.__lwOriginalHttpRequest = original;
   globalThis.__lwStub = { mode: "throw", status: 403, errorUrl: null, body: null };
+  const restore = function () {
+    if (globalThis.__lwOriginalHttpRequest === original) {
+      Zotero.HTTP.request = original;
+      delete globalThis.__lwOriginalHttpRequest;
+    }
+    delete globalThis.__lwStub;
+    delete globalThis.__lwStubRestore;
+    if (globalThis.__lwStubWatchdog) {
+      clearTimeout(globalThis.__lwStubWatchdog);
+      delete globalThis.__lwStubWatchdog;
+    }
+  };
+  globalThis.__lwStubRestore = restore;
   Zotero.HTTP.request = async function (method, url, options) {
     const stub = globalThis.__lwStub;
     const requested = String(url);
-    if (stub && requested.includes("export.arxiv.org")) {
+    let stubHost = "";
+    try {
+      stubHost = new URL(requested).hostname;
+    } catch (error) {
+      stubHost = "";
+    }
+    if (stub && stubHost === "export.arxiv.org") {
       if (stub.mode === "respond") {
         return {
           status: 200,
@@ -72,21 +101,59 @@ const PATCH = `
     }
     return globalThis.__lwOriginalHttpRequest.apply(this, arguments);
   };
+  globalThis.__lwStubWatchdog = setTimeout(function () {
+    const pending = globalThis.__lwStubRestore;
+    if (pending) {
+      pending();
+    }
+  }, 60000);
   return "patched";
 `;
 
 const RESTORE = `
   const original = globalThis.__lwOriginalHttpRequest;
+  if (globalThis.__lwStubWatchdog) {
+    clearTimeout(globalThis.__lwStubWatchdog);
+    delete globalThis.__lwStubWatchdog;
+  }
   if (original) {
     Zotero.HTTP.request = original;
   }
   delete globalThis.__lwOriginalHttpRequest;
   delete globalThis.__lwStub;
+  delete globalThis.__lwStubRestore;
   if (original && Zotero.HTTP.request !== original) {
     throw new Error("Zotero.HTTP.request was not restored");
   }
   return original ? "restored" : "not-patched";
 `;
+
+/** Whether the running Zotero still has the test wrapper and its watchdog installed. */
+const STUB_STATE = `
+  return JSON.stringify({
+    patched: Object.prototype.hasOwnProperty.call(globalThis, "__lwStub"),
+    watchdog: Object.prototype.hasOwnProperty.call(globalThis, "__lwStubWatchdog")
+  });
+`;
+
+/** The result of a `run_javascript` call as the value its code returned. */
+async function runJavaScriptResult(code: string): Promise<unknown> {
+  const { data, error } = await client.POST("/write", {
+    body: { operation: "run_javascript", code },
+  });
+  if (error !== undefined) {
+    throw new Error(`run_javascript failed: ${error.stage}: ${error.error}`);
+  }
+  if (data === undefined || data.operation !== "run_javascript") {
+    throw new Error("run_javascript returned no run_javascript success");
+  }
+  return data.details.result;
+}
+
+/** The same wrapper with a shorter watchdog, so a test can observe the self-restore. */
+function patchWithWatchdog(milliseconds: number): string {
+  return PATCH.replace("}, 60000);", `}, ${milliseconds});`);
+}
 
 async function runJavaScript(code: string): Promise<void> {
   const { data, error } = await client.POST("/write", {
@@ -190,6 +257,17 @@ test("a genuine no-result answer does not fabricate a refusal", async () => {
     expect(error?.error).not.toContain("refused");
     expect(error?.error).not.toContain("403");
   });
+});
+
+test("an abandoned stub restores Zotero's own HTTP client by itself", async () => {
+  await runJavaScript(patchWithWatchdog(1000));
+  const installed = JSON.parse((await runJavaScriptResult(STUB_STATE)) as string);
+  expect(installed).toEqual({ patched: true, watchdog: true });
+  // Deliberately skip RESTORE: this is a client that died after installing the wrapper.
+  // The watchdog is the only thing left to put Zotero's real client back.
+  await Bun.sleep(2500);
+  const abandoned = JSON.parse((await runJavaScriptResult(STUB_STATE)) as string);
+  expect(abandoned).toEqual({ patched: false, watchdog: false });
 });
 
 test("a successful import of an arXiv identifier still succeeds", async () => {
