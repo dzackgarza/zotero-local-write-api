@@ -314,8 +314,7 @@ describe("OpenAPI contract conformance", () => {
 
   it("error response error is a non-blank string", () => {
     const errorSchema = spec.components.schemas.ErrorResponse.properties.error;
-    const ref = errorSchema.allOf[0]?.$ref;
-    expect(ref).toBe("#/components/schemas/NonBlankString");
+    expect(errorSchema.$ref).toBe("#/components/schemas/NonBlankString");
     expect(spec.components.schemas.NonBlankString.pattern).toBe("\\S");
   });
 
