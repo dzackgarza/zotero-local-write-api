@@ -71,6 +71,19 @@ Static verification: `bun test` (38 pass), `bun run typecheck`, `bun run openapi
 - A post-run `run_javascript` probe found no `__lwStub`, `__lwStubWatchdog` or `__lwOriginalHttpRequest` globals, and a real `Zotero.HTTP.request` to `export.arxiv.org` returned HTTP 200.
 - `just write-error-live` passed 6/6 (55 assertions) and `EXPECTED_VERSION=3.11.2 just smoke-live` returned `success: true` on the same instance. The built and installed XPI both equal `66c4652ef4f8d0c22a9ff24d347282666abfe353f30847bfcb738451a6a4af31`; this change is test-only, so the add-on bundle is unchanged from the proven `1f208eb` build.
 
+### Independent live reproduction from the release tarball (2026-12-08, HEAD `1d782b0`)
+
+- Downloaded the official Zotero 10.0.10 Linux release tarball and started it under Xvfb with a fresh `-profile` and `-datadir`; installed the XPI built from this HEAD at `extensions/local-write-api@dzackgarza.com.xpi` in that profile.
+- `just build` wrote `local-write-api-3.11.2.xpi` with sha256 `66c4652ef4f8d0c22a9ff24d347282666abfe353f30847bfcb738451a6a4af31`; the installed profile copy has the same sha256.
+- `GET /version` returned `3.11.2`, `healthy: true`, `translators_ready: true`, and the expected capabilities including `write`, `import_by_identifier` and `run_javascript`.
+- `EXPECTED_VERSION=3.11.2 just smoke-live` returned `success: true`.
+- `just write-error-live` passed 6/6 (55 assertions): ordinary `Error`, non-empty string, `null`/`undefined`, empty-message `Error`, non-`Error` object, and a 400 `ApiError`.
+- `just identifier-failures-live` passed 6/6 (27 assertions): forced arXiv 403 reports `arXiv API refused … HTTP 403` and keeps `No items returned from any translator`; a crossref-host 403 and an `evil-arxiv.org` 403 are not attributed to arXiv; an empty feed is not turned into a refusal; an abandoned stub self-restores; a real `arXiv:1111.3209` import succeeds.
+- Direct public `/write` probes on the same instance: invalid operation → HTTP 400 `error: "Unsupported operation: nope"`; unknown `arXiv:2401.99999` → HTTP 500 `error: "No item imported for identifier {\"arXiv\":\"2401.99999\"}: No items returned from any translator"`; `run_javascript` throwing a string → HTTP 500 `error: "plain string failure"`.
+- Post-run `run_javascript` reported no `__lwStub`, `__lwStubWatchdog` or `__lwOriginalHttpRequest` globals and an unpatched `Zotero.HTTP.request`; `find_items_by_title` for the imported title returned 0 matches.
+- The served `/openapi.yaml` declares `ErrorResponse.error` as the direct `$ref` `NonBlankString` with `pattern: \S`.
+- This entry is a docs-only change to this body; the add-on bundle hash above is unchanged by it.
+
 ## Honest scope note
 
 The original December 2 request is not reproduced, and this branch does not claim the installed translator received a 403 on that date. The proof establishes current behavior: a genuine arXiv-host HTTP 403 is reported accurately, a no-result response is not misreported as a refusal, and a different-origin failure is never attributed to arXiv.
