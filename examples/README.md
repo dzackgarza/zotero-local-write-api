@@ -77,3 +77,10 @@ A complete offline document processing pipeline that:
 uv run offline_pipeline.py
 ```
 *(Note: Downloading the sentence-transformers model takes a moment on the first run.)*
+
+### Live smoke implementation notes
+
+- The HTTP response validators are projections of the OpenAPI contract: they require every field the smoke reads and `success: true`. The attachment validators distinguish child, collection, and library-root placements. The read-back validators cover the fields used from Zotero's local API: automatic tags have type `1`; manual tags omit that field. Deleted status, parent item, and content type apply only to the corresponding item kinds.
+- The smoke assigns a unique suffix to its book and BibTeX fixtures. The BibTeX fixture substitutes that suffix into the key and title to avoid import deduplication. Tag assertions compare this run's suffixed tags because installed extensions can tag new items asynchronously.
+- The gate probe temporarily changes the token and public-base-URL preferences for three seconds per state. Control requests use plain `httpx.Auth()` so they do not inherit the operator's credential. If Zotero exits during the probe, restore the two preferences in the Config Editor or authenticate with the probe bearer printed by the runner.
+- The request timeout accommodates uploading PDF bytes inline to the attachment endpoint.

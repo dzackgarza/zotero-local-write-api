@@ -45,7 +45,6 @@ from typing_extensions import TypedDict
 
 TOKEN_PREF: Final = "extensions.zotero.localWriteAPI.token"
 PUBLIC_BASE_URL_PREF: Final = "extensions.zotero.localWriteAPI.publicBaseURL"
-# How long Zotero holds each gate state before it restores the prior prefs.
 GATE_HOLD_SECONDS: Final = 3
 
 
@@ -56,13 +55,11 @@ PDF_BYTES = (
     b"trailer\n<<>>\n%%EOF\n"
 )
 
-# A BibTeX record whose __UID__ placeholder takes the run's suffix.
 BIBTEX_RECORD: Final = Path(__file__).resolve().parent.parent / "tests" / "fixtures" / "uid-record.bib"
 
 JsonObject = dict[str, JsonValue]
 ResultT = TypeVar("ResultT")
 
-# The book create_item stores, beside the run's own title.
 BOOK_FIELDS: Final[JsonObject] = {
     "creators": [{"creatorType": "author", "firstName": "Local", "lastName": "Smoke"}],
     "date": "2026",
@@ -74,9 +71,6 @@ class SmokeFailure(RuntimeError):
     """Raised when the live smoke proof fails."""
 
 
-# Response shapes from openapi.yaml, limited to the fields this proof reads.
-# Validation rejects a response whose read fields are missing or mistyped, and
-# `success: true` is part of every shape.
 
 
 class Endpoints(TypedDict):
@@ -124,14 +118,20 @@ class AddedTagsSuccess(Ack):
     details: AddedTagsDetails
 
 
+class DeletedTagDetails(TypedDict):
+    tag_name: str
+    modified_item_count: int
+
+
+class DeletedTagSuccess(Ack):
+    details: DeletedTagDetails
+
+
 class ErrorStatus(TypedDict):
     success: Literal[False]
     error: str
 
 
-# openapi.yaml gives the /attach details two nullable keys. Together they name
-# one of three placements, and each proof step expects one placement, so each
-# placement is its own total shape with its own validator.
 
 
 class ChildAttachDetails(TypedDict):
@@ -228,13 +228,10 @@ class JavascriptSuccess(Ack, Generic[ResultT]):
     details: JavascriptDetails[ResultT]
 
 
-# Item JSON from Zotero's local API (Zotero.Item.toJSON), limited to the fields
-# this proof reads.
 
 
 class Tag(TypedDict):
     tag: str
-    # Zotero writes `type` only for an automatic tag, as 1, and omits it for a manual tag.
     type: NotRequired[Literal[1]]
 
 
@@ -242,11 +239,8 @@ class ChildItemData(TypedDict):
     itemType: str
     title: str
     tags: list[Tag]
-    # Zotero writes `deleted` only for a trashed item.
     deleted: NotRequired[bool]
-    # Zotero writes `parentItem` only for a child item.
     parentItem: NotRequired[str]
-    # Zotero writes `contentType` only for an attachment.
     contentType: NotRequired[str]
 
 
@@ -277,7 +271,6 @@ class SmokeReport(TypedDict):
     standalone_attachment_keys: list[str]
 
 
-# The two prefs that select the bearer gate's state; None is an unset pref.
 GatePrefs = TypedDict(
     "GatePrefs",
     {
@@ -318,8 +311,6 @@ class SmokeArgs(argparse.Namespace):
     base_url: str
     library_id: str
     expected_version: str
-    # The open state (no token pref, the add-on's documented loopback default) has no
-    # credential: httpx.Auth() is the base scheme, which sends each request unchanged.
     token: httpx.Auth
 
 
@@ -329,6 +320,7 @@ NOTE = TypeAdapter(NoteSuccess)
 COPY = TypeAdapter(CopySuccess)
 COLLECTION = TypeAdapter(CollectionSuccess)
 ADDED_TAGS = TypeAdapter(AddedTagsSuccess)
+DELETED_TAG = TypeAdapter(DeletedTagSuccess)
 ERROR = TypeAdapter(ErrorStatus)
 CHILD_ATTACH = TypeAdapter(ChildAttachSuccess)
 COLLECTION_ATTACH = TypeAdapter(CollectionAttachSuccess)
@@ -425,8 +417,6 @@ def _hold_gate_prefs(http: httpx.Client, write_path: str, prefs: GatePrefs) -> G
 
 def _write_statuses(http: httpx.Client, write_path: str, probe_token: str) -> tuple[int, int, int]:
     """/write statuses of an empty body with no bearer, a wrong bearer, and the probe bearer."""
-    # httpx.Auth() is the base scheme, which sends the request unchanged: these probes
-    # carry only their own header, never the operator's credential.
     no_bearer, wrong, probe = (
         http.post(write_path, json={}, headers=headers, auth=httpx.Auth()).status_code
         for headers in ({}, {"Authorization": "Bearer not-the-token"}, {"Authorization": f"Bearer {probe_token}"})
@@ -472,8 +462,6 @@ def _prove_bearer_gate(http: httpx.Client, write_path: str) -> None:
         "open gate state would expose it. Stop the tunnel and clear publicBaseURL, then run again.",
     )
     probe_token = secrets.token_hex(16)
-    # Zotero keeps a held state if it quits during the hold. The operator then
-    # resets both prefs in the Config Editor, or sends this bearer.
     print(f"live-smoke: gate probe bearer {probe_token}", file=sys.stderr)
     for state in _gate_states(probe_token):
         _prove_gate_state(http, write_path, state, probe_token)
@@ -646,8 +634,6 @@ def _prove_create_item(smoke: SmokeRun, tags: list[str]) -> str:
     item_key = _create_book(smoke, title, tags)
     created_item = smoke.item(item_key)
     _require(created_item["data"]["title"] == title, f"Unexpected item title: {created_item!r}")
-    # Other add-ons in a real profile tag new items asynchronously (zoterotag adds "/unread"), so
-    # compare only the tags this run owns: each carries the run's suffix.
     created_tags = {tag for tag in _tag_names(created_item) if smoke.suffix in tag}
     _require(created_tags == set(tags), f"Unexpected initial tags: {created_tags!r}")
     return item_key
@@ -655,7 +641,6 @@ def _prove_create_item(smoke: SmokeRun, tags: list[str]) -> str:
 
 def _prove_import_bibtex(smoke: SmokeRun) -> str:
     """import_bibtex stores the entry with its title. Returns the imported item's key."""
-    # The suffix goes into the record's key and title: import deduplicates on title.
     bibtex = BIBTEX_RECORD.read_text(encoding="utf-8").replace("__UID__", smoke.suffix)
     bibtex_title = f"bibtex-fixture-{smoke.suffix}"
     bibtex_result = smoke.write({"operation": "import_bibtex", "bibtex": bibtex}, ITEM_KEY)
@@ -732,11 +717,28 @@ def _prove_get_item_children(smoke: SmokeRun, item_key: str, attachment_key: str
 
 
 def _prove_delete_tag(smoke: SmokeRun, item_key: str, doomed_tag: str, keep_tag: str) -> None:
-    """delete_tag removes one tag from the item and keeps the other."""
-    smoke.write({"operation": "delete_tag", "tag_name": doomed_tag}, ACK)
-    updated_tags = set(_tag_names(smoke.item(item_key)))
-    _require(doomed_tag not in updated_tags, f"delete_tag left doomed tag behind: {updated_tags!r}")
-    _require(keep_tag in updated_tags, f"delete_tag removed the keep tag: {updated_tags!r}")
+    """delete_tag removes the named tag from every matching item only."""
+    peer_tag = f"live-smoke-peer-tag-{smoke.suffix}"
+    control_tag = f"live-smoke-control-tag-{smoke.suffix}"
+    peer_key = _create_book(smoke, f"live-smoke-peer-{smoke.suffix}", [doomed_tag, peer_tag])
+    control_key = _create_book(smoke, f"live-smoke-control-{smoke.suffix}", [control_tag])
+    fixtures = (
+        (item_key, {doomed_tag, keep_tag}, {keep_tag}),
+        (peer_key, {doomed_tag, peer_tag}, {peer_tag}),
+        (control_key, {control_tag}, {control_tag}),
+    )
+    _require(len({item_key, peer_key, control_key}) == 3, "tag deletion needs three distinct items")
+    for key, before, _ in fixtures:
+        actual = {tag for tag in _tag_names(smoke.item(key)) if smoke.suffix in tag}
+        _require(actual == before, f"tag deletion fixture {key} has {actual!r}, expected {before!r}")
+    details = smoke.write({"operation": "delete_tag", "tag_name": doomed_tag}, DELETED_TAG)["details"]
+    _require(
+        details == {"tag_name": doomed_tag, "modified_item_count": 2},
+        f"delete_tag did not report exactly two matching items: {details!r}",
+    )
+    for key, _, after in fixtures:
+        actual = {tag for tag in _tag_names(smoke.item(key)) if smoke.suffix in tag}
+        _require(actual == after, f"delete_tag left {key} with {actual!r}, expected {after!r}")
 
 
 def _prove_collection_membership(smoke: SmokeRun, item_key: str) -> str:
@@ -1096,7 +1098,6 @@ def parse_args() -> SmokeArgs:
 
 def main() -> int:
     args = parse_args()
-    # /attach uploads the PDF bytes inline, so the ceiling covers the slowest call.
     http = httpx.Client(
         base_url=args.base_url.rstrip("/"),
         headers={"Accept": "application/json"},
