@@ -23,25 +23,25 @@ function resolveAttachFilePath(filePath: string): string {
   return file.path;
 }
 
-// A new path in Zotero's temp directory for an uploaded file. The file name must keep at
-// least one character that is valid in a file name.
-function uploadTempPath(fileName: string): string {
-  let tempDir = Zotero.getTempDirectory();
-  let safeFileName = Zotero.File.getValidFileName(fileName.trim());
-  if (!safeFileName) {
-    throw badRequest("File name has no valid characters: " + fileName);
+async function withAttachmentTemp<T>(use: (directory: nsIFile) => Promise<T>): Promise<T> {
+  let directory = Zotero.getTempDirectory().clone();
+  directory.append("local-write-api");
+  let directoryType = Ci.nsIFile.DIRECTORY_TYPE;
+  if (directoryType === undefined) {
+    throw new Error("Zotero temporary directory type is unavailable");
   }
-  tempDir.append(
-    `local-write-api-${Date.now()}-${Math.random().toString(16).slice(2)}-${safeFileName}`,
-  );
-  return tempDir.path;
+  directory.createUnique(directoryType, 0o700);
+  try {
+    return await use(directory);
+  } finally {
+    try {
+      directory.remove(true);
+    } catch (error) {
+      Zotero.logError(error instanceof Error ? error : new Error(String(error)));
+    }
+  }
 }
 
-// The decoded base64 bytes as a stream. Mirrors putContentsAsync's own Blob handling
-// (zotero/zotero chrome/content/zotero/xpcom/file.js:411): it converts a Blob to an
-// nsIArrayBufferInputStream because NetUtil.asyncCopy needs a real stream.
-// Building the stream here hits the declared nsIInputStream signature
-// directly; the advertised ArrayBuffer does not work at runtime.
 function base64Stream(fileBytesBase64: string): nsIArrayBufferInputStream {
   let binary = atob(fileBytesBase64);
   let bytes = new Uint8Array(binary.length);
@@ -55,24 +55,10 @@ function base64Stream(fileBytesBase64: string): nsIArrayBufferInputStream {
   return stream;
 }
 
-async function materializeUploadBytes(fileName: string, fileBytesBase64: string) {
-  let tempPath = uploadTempPath(fileName);
-  await Zotero.File.putContentsAsync(tempPath, base64Stream(fileBytesBase64));
-  return tempPath;
-}
-
-// Where a stored file lands: under the parent item with this key, or standalone in the
-// given collections, where no collection means the library root.
 type AttachTarget =
   | { kind: "child"; parentItemKey: string }
   | { kind: "standalone"; collections: number[] };
 
-// Loads the parent from the database instead of trusting the object cache. Models zotero/zotero
-// chrome/content/zotero/xpcom/db.js executeTransaction: a caller that times out waiting for
-// the active transaction runs that transaction's rollback callbacks, and DataObject._initSave
-// registers Zotero.Items.unload(id) as one for each new item. The transaction still commits,
-// so a just-imported parent can exist in the database while its cache entries are gone, and
-// Zotero.Attachments.importFromFile then reads libraryID undefined for it.
 async function loadParentItem(itemKey: string): Promise<Zotero.Item> {
   let itemID = await Zotero.DB.valueQueryAsync<number>(
     "SELECT itemID FROM items WHERE libraryID=? AND key=?",
@@ -88,7 +74,6 @@ async function loadParentItem(itemKey: string): Promise<Zotero.Item> {
   return item;
 }
 
-// The placement fields Zotero.Attachments.importFromFile takes for a target.
 async function importPlacement(
   target: AttachTarget,
 ): Promise<{ parentItemID: number } | { collections: number[] }> {
@@ -100,20 +85,6 @@ async function importPlacement(
     default:
       return assertNever(target);
   }
-}
-
-// A copy of the file in Zotero's own temp directory, which the import reads.
-// Passing a /tmp path directly causes NS_ERROR_FILE_NOT_FOUND from
-// nsIFile.copyToFollowingLinks when the path resolves through a symlink
-// that Zotero's process cannot follow (observed on Linux tmpfs mounts).
-function copyToZoteroTemp(filePath: string): nsIFile {
-  let sourceFile = Zotero.File.pathToFile(filePath);
-  let tempDir = Zotero.getTempDirectory();
-  let tempName = `local-write-api-${Date.now()}-${sourceFile.leafName}`;
-  sourceFile.copyTo(tempDir, tempName);
-  let tempFile = tempDir.clone();
-  tempFile.append(tempName);
-  return tempFile;
 }
 
 async function importIntoTarget(
@@ -137,17 +108,15 @@ async function importStoredAttachment(
   filePath: string,
   title: string,
 ): Promise<Zotero.Item> {
-  let tempFile = copyToZoteroTemp(resolveAttachFilePath(filePath));
-  try {
-    return await importIntoTarget(target, tempFile.path, title);
-  } finally {
-    if (tempFile.exists()) {
-      tempFile.remove(false);
-    }
-  }
+  let source = Zotero.File.pathToFile(resolveAttachFilePath(filePath));
+  return withAttachmentTemp(async (directory) => {
+    source.copyTo(directory, source.leafName);
+    let file = directory.clone();
+    file.append(source.leafName);
+    return importIntoTarget(target, file.path, title);
+  });
 }
 
-// The file an /attach request stores: the request's bytes, or a path on this machine.
 type AttachSource =
   | { kind: "bytes"; fileName: string; bytes: string }
   | { kind: "path"; filePath: string };
@@ -158,20 +127,18 @@ async function importUploadedBytes(
   fileName: string,
   bytes: string,
 ): Promise<Zotero.Item> {
-  let tempPath = await materializeUploadBytes(fileName, bytes);
-  try {
-    return await importStoredAttachment(target, tempPath, title);
-  } finally {
-    try {
-      Zotero.File.pathToFile(tempPath).remove(false);
-    } catch (error) {
-      Zotero.logError(error instanceof Error ? error : new Error(String(error)));
-    }
+  let name = Zotero.File.getValidFileName(fileName.trim());
+  if (!name || name === "." || name === "..") {
+    throw badRequest("File name has no valid characters: " + fileName);
   }
+  return withAttachmentTemp(async (directory) => {
+    let file = directory.clone();
+    file.append(name);
+    await Zotero.File.putContentsAsync(file.path, base64Stream(bytes));
+    return importIntoTarget(target, file.path, title);
+  });
 }
 
-// Bytes in the request are the file's content and are stored as sent; their name is
-// file_name, or the basename of file_path when file_name is absent.
 function attachSource(
   filePath: string | null,
   fileName: string | null,
@@ -190,7 +157,6 @@ function attachSource(
   return { kind: "bytes", fileName: name, bytes };
 }
 
-// A path an /attach request names must lie in one of the configured directories.
 function requireAllowedPath(filePath: string): string {
   if (!FULLTEXT_ALLOWED_DIRS.some((dir) => filePath.startsWith(dir))) {
     throw badRequest(
@@ -215,10 +181,8 @@ async function storeAttachmentFile(
   }
 }
 
-// Where an /attach request places its file: under the item it names, or standalone.
 type AttachPlacement = { kind: "child"; itemKey: string } | { kind: "standalone" };
 
-// An absent item_key asks for a standalone attachment; a present one must name an item.
 function attachPlacement(itemKey: unknown): AttachPlacement {
   if (itemKey === undefined) {
     return { kind: "standalone" };
@@ -226,7 +190,6 @@ function attachPlacement(itemKey: unknown): AttachPlacement {
   return { kind: "child", itemKey: requireNonEmptyString(itemKey, "item_key") };
 }
 
-// The target a placement stores into, and the response fields that report where it landed.
 type PlacedAttachment = {
   target: AttachTarget;
   details: { parent_item_key: string | null; collection_key: string | null };
@@ -249,7 +212,6 @@ async function placeAttachment(placement: AttachPlacement): Promise<PlacedAttach
   }
 }
 
-// A standalone attachment lands in the collection selected in Zotero, or in the library root.
 function placeStandalone(): PlacedAttachment {
   let collection = selectedCollection();
   return {
@@ -280,7 +242,6 @@ async function handleFulltextAttach(data: RequestData) {
   );
 }
 
-// The attach_file_to_item response fields that name the stored attachment.
 function attachedFileFields(attachment: Zotero.Item, placed: PlacedAttachment) {
   return {
     attachment_key: attachment.key,
