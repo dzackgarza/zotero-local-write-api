@@ -18,8 +18,6 @@ import {
 } from "./source-results";
 import { type CreatorJSON, type Identifier, type TranslatorItemJSON } from "./zotero-api";
 
-// Title normalization from zotero/zotero chrome/content/zotero/xpcom/duplicates.js
-// `normalizeString`: strip diacritics, ASCII punctuation to spaces, lowercase.
 export function normalizeText(value: string): string {
   return Zotero.Utilities.removeDiacritics(value)
     .replace(/[ !-/:-@[-`{-~]+/g, " ")
@@ -31,13 +29,10 @@ function yearOf(date: string | undefined): string | null {
   if (date === undefined || date === "") {
     return null;
   }
-  // strToDate leaves year undefined when the date names no year.
   let year = Zotero.Date.strToDate(date).year;
   return year === undefined ? null : year;
 }
 
-// What the external services search by: the title, first author's surname and
-// year of the page's own metadata, when the page describes only itself.
 export function seedFromJSON(json: TranslatorItemJSON): BibliographicSeed | null {
   let title = json.title?.trim();
   if (title === undefined || title === "" || json.creators === undefined) {
@@ -53,7 +48,6 @@ export function seedFromJSON(json: TranslatorItemJSON): BibliographicSeed | null
   return { title, surname, year: yearOf(json.date) };
 }
 
-// The surname of a creator: its last name, or the last word of a single-field name.
 function surnameOf(creator: CreatorJSON): string {
   if ("name" in creator) {
     return lastWord(creator.name);
@@ -66,25 +60,20 @@ function lastWord(name: string): string {
   return words[words.length - 1];
 }
 
-// A candidate is the seed's work when the normalized titles are equal, the
-// seed's surname is one of the candidate's author name tokens, and the years
-// agree whenever both are known. Title equality alone would confuse two works
-// of the same name (Tate 1974 and Silverman 1986 are both "The Arithmetic of
-// Elliptic Curves").
 function matchesSeed(seed: BibliographicSeed, candidate: ServiceCandidate): boolean {
   if (normalizeText(candidate.title) !== normalizeText(seed.title)) {
     return false;
   }
   let surname = normalizeText(seed.surname);
-  let authorTokens = candidate.authors.flatMap((name) => normalizeText(name).split(" "));
-  if (!authorTokens.includes(surname)) {
+  if (
+    surname === "" ||
+    !candidate.authors.some((name) => ` ${normalizeText(name)} `.includes(` ${surname} `))
+  ) {
     return false;
   }
   return seed.year === null || candidate.year === null || seed.year === candidate.year;
 }
 
-// Records without a title or an author name cannot match a seed, so they are no
-// candidates.
 function serviceCandidates<R>(
   records: R[],
   toCandidate: (record: R) => ServiceCandidate | null,
@@ -132,8 +121,6 @@ function arxivCandidate(entry: Element): ServiceCandidate | null {
   };
 }
 
-// The first ISBN of the edition Open Library ranks first; the other ISBNs of
-// that edition are its other formats.
 function firstEditionIsbn(work: OpenLibraryWork): string | undefined {
   let isbns = work.editions?.docs?.[0]?.isbn;
   return isbns === undefined
@@ -154,7 +141,6 @@ function openLibraryCandidate(work: OpenLibraryWork): ServiceCandidate | null {
   };
 }
 
-// https://api.crossref.org/swagger-ui/index.html, /works
 let CrossrefWorks = v.object({
   message: v.object({
     items: v.array(
@@ -171,7 +157,6 @@ let CrossrefWorks = v.object({
     ),
   }),
 });
-// https://api.zbmath.org/docs, /document/_search
 let ZbmathSearch = v.object({
   result: v.array(
     v.object({
@@ -184,7 +169,6 @@ let ZbmathSearch = v.object({
     }),
   ),
 });
-// https://openlibrary.org/dev/docs/api/search
 let OpenLibrarySearch = v.object({
   docs: v.array(
     v.object({
@@ -262,7 +246,6 @@ export let EXTERNAL_SERVICES: ExternalService[] = [
         EXTERNAL_SERVICE_CANDIDATE_LIMIT +
         "&search_string=" +
         encodeURIComponent(query);
-      // zbMATH answers a search with no results with 404.
       let xhr = await requestJSONResponse(url, [200, 404]);
       if (xhr.outcome === "failed") {
         return xhr;
@@ -318,7 +301,6 @@ export let EXTERNAL_SERVICES: ExternalService[] = [
   },
 ];
 
-// The distinct identifiers of the candidates that match the seed.
 function matchingIdentifiers(
   seed: BibliographicSeed,
   candidates: ServiceCandidate[],
