@@ -1,0 +1,3901 @@
+{
+  "_stage": "computed",
+  "projectId": "zotero-local-write-api",
+  "project": {
+    "id": "zotero-local-write-api",
+    "title": "Zotero Local Write API architecture",
+    "metadata": {
+      "description": "Source-derived semantic architecture at a8a586b2f6d6bd972884b967fc83416cf265120b"
+    }
+  },
+  "specification": {
+    "tags": {
+      "build": {
+        "color": "tomato"
+      },
+      "external": {
+        "color": "grass"
+      },
+      "generated": {
+        "color": "blue"
+      },
+      "legacy": {
+        "color": "ruby"
+      },
+      "owned": {
+        "color": "orange"
+      },
+      "test": {
+        "color": "indigo"
+      },
+      "upstream": {
+        "color": "pink"
+      }
+    },
+    "elements": {
+      "repository": {
+        "style": {}
+      },
+      "application": {
+        "style": {}
+      },
+      "library": {
+        "style": {}
+      },
+      "subsystem": {
+        "style": {}
+      },
+      "datastore": {
+        "style": {
+          "shape": "cylinder"
+        }
+      },
+      "externalProcess": {
+        "style": {}
+      },
+      "externalService": {
+        "style": {}
+      },
+      "actor": {
+        "style": {}
+      }
+    },
+    "relationships": {},
+    "deployments": {},
+    "metadataKeys": [
+      "entrypoints",
+      "evidence",
+      "ownership",
+      "sourcePaths",
+      "sourceRevision",
+      "state"
+    ],
+    "customColors": {}
+  },
+  "elements": {
+    "project": {
+      "metadata": {
+        "sourcePaths": [
+          "src/bootstrap.ts",
+          "src/write.ts",
+          "config.yml"
+        ],
+        "ownership": "Repository-owned add-on and adapters. Zotero owns the HTTP host, library database, item/collection/attachment/translation APIs and synchronization engine. src/pdf-recognizer.ts explicitly ports recognition logic from zotero/zotero commit 85bff00a3cf438a7d2290aa39a35b7ee49d92ecc; that inherited implementation is identified separately. Generated OpenAPI types are distinct from authored request handling.",
+        "sourceRevision": "a8a586b2f6d6bd972884b967fc83416cf265120b"
+      },
+      "style": {},
+      "links": [
+        {
+          "url": "https://github.com/dzackgarza/zotero-local-write-api/blob/a8a586b2f6d6bd972884b967fc83416cf265120b/src/bootstrap.ts",
+          "title": "src/bootstrap.ts"
+        },
+        {
+          "url": "https://github.com/dzackgarza/zotero-local-write-api/blob/a8a586b2f6d6bd972884b967fc83416cf265120b/src/write.ts",
+          "title": "src/write.ts"
+        },
+        {
+          "url": "https://github.com/dzackgarza/zotero-local-write-api/blob/a8a586b2f6d6bd972884b967fc83416cf265120b/config.yml",
+          "title": "config.yml"
+        }
+      ],
+      "tags": [
+        "owned"
+      ],
+      "technology": "TypeScript; Zotero privileged APIs; Python packaging; OpenAPI",
+      "description": {
+        "txt": "A privileged Zotero add-on that registers write, attachment, version and OpenAPI endpoints on Zotero's existing local HTTP server. It adapts structured requests into Zotero item/tag/collection operations, attachment storage, bibliographic import/resolution, PDF recognition and synchronization."
+      },
+      "title": "Zotero Local Write API",
+      "kind": "repository",
+      "id": "project"
+    },
+    "zotero": {
+      "metadata": {
+        "ownership": "External dependency; implementation is outside this repository"
+      },
+      "style": {},
+      "tags": [
+        "external"
+      ],
+      "technology": "In-process privileged host APIs",
+      "description": {
+        "txt": "Owns local HTTP listening, privileged APIs, library database/storage, item/collection transactions, translators, PDF worker, preferences and synchronization engine."
+      },
+      "title": "Zotero host and library",
+      "kind": "externalService",
+      "id": "zotero"
+    },
+    "bibliography": {
+      "metadata": {
+        "ownership": "External dependency; implementation is outside this repository"
+      },
+      "style": {},
+      "tags": [
+        "external"
+      ],
+      "technology": "HTTP/HTTPS via Zotero",
+      "description": {
+        "txt": "Provides fetched pages/PDFs and Crossref, zbMATH, arXiv, Open Library and translator-specific records."
+      },
+      "title": "Bibliographic sites and metadata services",
+      "kind": "externalService",
+      "id": "bibliography"
+    },
+    "recognition_service": {
+      "metadata": {
+        "ownership": "External dependency; implementation is outside this repository"
+      },
+      "style": {},
+      "tags": [
+        "external"
+      ],
+      "technology": "Zotero API client POST JSON",
+      "description": {
+        "txt": "Accepts extracted PDF text/metadata and answers candidate identifiers and bibliographic fields."
+      },
+      "title": "Zotero recognition service",
+      "kind": "externalService",
+      "id": "recognition_service"
+    },
+    "betterbibtex": {
+      "metadata": {
+        "ownership": "External dependency; implementation is outside this repository"
+      },
+      "style": {},
+      "tags": [
+        "external"
+      ],
+      "technology": "In-process add-on API",
+      "description": {
+        "txt": "Optionally creates/updates citation keys before API responses."
+      },
+      "title": "Better BibTeX add-on",
+      "kind": "externalService",
+      "id": "betterbibtex"
+    },
+    "tunnel": {
+      "metadata": {
+        "ownership": "External dependency; implementation is outside this repository"
+      },
+      "style": {},
+      "tags": [
+        "external"
+      ],
+      "technology": "Systemd-managed child process; loopback HTTP",
+      "description": {
+        "txt": "Publishes configured endpoint paths through an optional tunnel; mutation authentication remains in this add-on."
+      },
+      "title": "cloudflared",
+      "kind": "externalProcess",
+      "id": "tunnel"
+    },
+    "project.host": {
+      "metadata": {
+        "sourcePaths": "src/bootstrap.ts",
+        "entrypoints": [
+          "startup",
+          "shutdown",
+          "install",
+          "uninstall"
+        ],
+        "ownership": "Repository-maintained implementation in inspected tree"
+      },
+      "style": {},
+      "links": [
+        {
+          "url": "https://github.com/dzackgarza/zotero-local-write-api/blob/a8a586b2f6d6bd972884b967fc83416cf265120b/src/bootstrap.ts",
+          "title": "src/bootstrap.ts"
+        }
+      ],
+      "tags": [
+        "owned"
+      ],
+      "technology": "Zotero add-on lifecycle",
+      "description": {
+        "txt": "Registers/removes endpoint constructors in Zotero.Server.Endpoints, starts translator initialization, recovers abandoned recognition state, exposes version/capability readiness and serves the bundled OpenAPI document."
+      },
+      "title": "Add-on lifecycle and endpoint registry",
+      "kind": "application",
+      "id": "project.host"
+    },
+    "project.request": {
+      "metadata": {
+        "sourcePaths": [
+          "src/auth.ts",
+          "src/request-fields.ts",
+          "src/responses.ts"
+        ],
+        "state": "Bearer token and publicBaseURL live in Zotero preferences; they are read per request.",
+        "ownership": "Repository-maintained implementation in inspected tree"
+      },
+      "style": {},
+      "links": [
+        {
+          "url": "https://github.com/dzackgarza/zotero-local-write-api/blob/a8a586b2f6d6bd972884b967fc83416cf265120b/src/auth.ts",
+          "title": "src/auth.ts"
+        },
+        {
+          "url": "https://github.com/dzackgarza/zotero-local-write-api/blob/a8a586b2f6d6bd972884b967fc83416cf265120b/src/request-fields.ts",
+          "title": "src/request-fields.ts"
+        },
+        {
+          "url": "https://github.com/dzackgarza/zotero-local-write-api/blob/a8a586b2f6d6bd972884b967fc83416cf265120b/src/responses.ts",
+          "title": "src/responses.ts"
+        }
+      ],
+      "tags": [
+        "owned"
+      ],
+      "technology": "Zotero.Prefs; JSON",
+      "description": {
+        "txt": "Checks bearer/publication preferences for each write/attach request, validates request object/scalar/list fields and renders success/error/status envelopes. Public OpenAPI and version endpoints are separate from the protected mutation surface."
+      },
+      "title": "Request authorization and response contracts",
+      "kind": "subsystem",
+      "id": "project.request"
+    },
+    "project.dispatch": {
+      "metadata": {
+        "sourcePaths": "src/write.ts",
+        "entrypoints": [
+          "handleWriteRequest",
+          "runWrite",
+          "handleSync",
+          "handleRunJavascript"
+        ],
+        "ownership": "Repository-maintained implementation in inspected tree"
+      },
+      "style": {},
+      "links": [
+        {
+          "url": "https://github.com/dzackgarza/zotero-local-write-api/blob/a8a586b2f6d6bd972884b967fc83416cf265120b/src/write.ts",
+          "title": "src/write.ts"
+        }
+      ],
+      "tags": [
+        "owned"
+      ],
+      "technology": "TypeScript dispatch; privileged JavaScript",
+      "description": {
+        "txt": "Validates operation names, dispatches the handler table, translates ApiError/source-identification errors to endpoint results, invokes foreground sync and evaluates run_javascript through an AsyncFunction with Zotero in scope."
+      },
+      "title": "Write operation dispatch and privileged controls",
+      "kind": "subsystem",
+      "id": "project.dispatch"
+    },
+    "project.library": {
+      "metadata": {
+        "sourcePaths": [
+          "src/library.ts",
+          "src/zotero-api.ts"
+        ],
+        "ownership": "Repository-maintained implementation in inspected tree"
+      },
+      "style": {},
+      "links": [
+        {
+          "url": "https://github.com/dzackgarza/zotero-local-write-api/blob/a8a586b2f6d6bd972884b967fc83416cf265120b/src/library.ts",
+          "title": "src/library.ts"
+        },
+        {
+          "url": "https://github.com/dzackgarza/zotero-local-write-api/blob/a8a586b2f6d6bd972884b967fc83416cf265120b/src/zotero-api.ts",
+          "title": "src/zotero-api.ts"
+        }
+      ],
+      "tags": [
+        "owned"
+      ],
+      "technology": "Zotero API",
+      "description": {
+        "txt": "Implements item, tag, collection and attachment workflows through Zotero APIs, with user-library lookups and explicit type/field adapters."
+      },
+      "title": "Library operations and Zotero adaptation",
+      "kind": "library",
+      "id": "project.library"
+    },
+    "project.ingestion": {
+      "metadata": {
+        "sourcePaths": [
+          "src/import-from-url.ts",
+          "src/resolve-url.ts"
+        ],
+        "ownership": "Repository-maintained implementation in inspected tree"
+      },
+      "style": {},
+      "links": [
+        {
+          "url": "https://github.com/dzackgarza/zotero-local-write-api/blob/a8a586b2f6d6bd972884b967fc83416cf265120b/src/import-from-url.ts",
+          "title": "src/import-from-url.ts"
+        },
+        {
+          "url": "https://github.com/dzackgarza/zotero-local-write-api/blob/a8a586b2f6d6bd972884b967fc83416cf265120b/src/resolve-url.ts",
+          "title": "src/resolve-url.ts"
+        }
+      ],
+      "tags": [
+        "owned"
+      ],
+      "technology": "Zotero translators; HTTP; structured metadata",
+      "description": {
+        "txt": "Coordinates source identification, duplicate detection and persistence, with resolve_url returning CSL-JSON without saving a final bibliographic item."
+      },
+      "title": "Bibliographic import and source resolution",
+      "kind": "library",
+      "id": "project.ingestion"
+    },
+    "project.pdf": {
+      "metadata": {
+        "sourcePaths": "src/pdf-recognition.ts",
+        "ownership": "Repository-maintained implementation in inspected tree"
+      },
+      "style": {},
+      "links": [
+        {
+          "url": "https://github.com/dzackgarza/zotero-local-write-api/blob/a8a586b2f6d6bd972884b967fc83416cf265120b/src/pdf-recognition.ts",
+          "title": "src/pdf-recognition.ts"
+        }
+      ],
+      "tags": [
+        "owned"
+      ],
+      "technology": "async-mutex; Zotero storage/sync",
+      "description": {
+        "txt": "Serializes recognition, coordinates temporary stored PDF state with sync holds, and adopts or erases the attachment when source identification ends."
+      },
+      "title": "PDF recognition and storage lifecycle",
+      "kind": "library",
+      "id": "project.pdf"
+    },
+    "project.contract": {
+      "metadata": {
+        "sourcePaths": [
+          "openapi.yaml",
+          "src/client.ts"
+        ],
+        "ownership": "Repository-maintained implementation in inspected tree"
+      },
+      "style": {},
+      "links": [
+        {
+          "url": "https://github.com/dzackgarza/zotero-local-write-api/blob/a8a586b2f6d6bd972884b967fc83416cf265120b/openapi.yaml",
+          "title": "openapi.yaml"
+        },
+        {
+          "url": "https://github.com/dzackgarza/zotero-local-write-api/blob/a8a586b2f6d6bd972884b967fc83416cf265120b/src/client.ts",
+          "title": "src/client.ts"
+        }
+      ],
+      "tags": [
+        "owned"
+      ],
+      "technology": "OpenAPI; openapi-fetch",
+      "description": {
+        "txt": "Maintains the canonical HTTP schema and a thin openapi-fetch client factory; generated TypeScript paths/components support compile-time client/item response typing."
+      },
+      "title": "OpenAPI contract and typed client",
+      "kind": "subsystem",
+      "id": "project.contract"
+    },
+    "project.delivery": {
+      "metadata": {
+        "sourcePaths": [
+          "build.py",
+          "dev/cloudflared/require-write-token.sh",
+          "systemd/zotero-write-tunnel.service"
+        ],
+        "ownership": "Repository-maintained implementation in inspected tree"
+      },
+      "style": {},
+      "links": [
+        {
+          "url": "https://github.com/dzackgarza/zotero-local-write-api/blob/a8a586b2f6d6bd972884b967fc83416cf265120b/build.py",
+          "title": "build.py"
+        },
+        {
+          "url": "https://github.com/dzackgarza/zotero-local-write-api/blob/a8a586b2f6d6bd972884b967fc83416cf265120b/dev/cloudflared/require-write-token.sh",
+          "title": "dev/cloudflared/require-write-token.sh"
+        },
+        {
+          "url": "https://github.com/dzackgarza/zotero-local-write-api/blob/a8a586b2f6d6bd972884b967fc83416cf265120b/systemd/zotero-write-tunnel.service",
+          "title": "systemd/zotero-write-tunnel.service"
+        }
+      ],
+      "tags": [
+        "build"
+      ],
+      "technology": "Python/esbuild/XPI; cloudflared/systemd",
+      "description": {
+        "txt": "Injects constants from config/VERSION into the bundled bootstrap, creates manifest/XPI/update metadata and reproducible ZIP timestamps; tunnel helper probes the live write endpoint before cloudflared starts through systemd."
+      },
+      "title": "XPI packaging and optional tunnel lifecycle",
+      "kind": "subsystem",
+      "id": "project.delivery"
+    },
+    "project.engineering": {
+      "metadata": {
+        "sourcePaths": [
+          "package.json",
+          "tests/openapi-contract.test.ts",
+          "examples/live_smoke.py"
+        ],
+        "ownership": "Repository-maintained implementation in inspected tree"
+      },
+      "style": {},
+      "links": [
+        {
+          "url": "https://github.com/dzackgarza/zotero-local-write-api/blob/a8a586b2f6d6bd972884b967fc83416cf265120b/package.json",
+          "title": "package.json"
+        },
+        {
+          "url": "https://github.com/dzackgarza/zotero-local-write-api/blob/a8a586b2f6d6bd972884b967fc83416cf265120b/tests/openapi-contract.test.ts",
+          "title": "tests/openapi-contract.test.ts"
+        },
+        {
+          "url": "https://github.com/dzackgarza/zotero-local-write-api/blob/a8a586b2f6d6bd972884b967fc83416cf265120b/examples/live_smoke.py",
+          "title": "examples/live_smoke.py"
+        }
+      ],
+      "tags": [
+        "test",
+        "build"
+      ],
+      "technology": "Bun tests; Python; OpenAPI tooling",
+      "description": {
+        "txt": "Declares dependencies/typechecks/OpenAPI generation and drift checks; supplies unit/runtime-contract/build artifact tests and explicitly invoked live Zotero/example consumers, plus CI and development scripts."
+      },
+      "title": "Contract, unit and live verification tooling",
+      "kind": "subsystem",
+      "id": "project.engineering"
+    },
+    "project.library.adapter": {
+      "metadata": {
+        "sourcePaths": [
+          "src/library.ts",
+          "src/zotero-api.ts"
+        ],
+        "ownership": "Repository-maintained implementation in inspected tree"
+      },
+      "style": {},
+      "links": [
+        {
+          "url": "https://github.com/dzackgarza/zotero-local-write-api/blob/a8a586b2f6d6bd972884b967fc83416cf265120b/src/library.ts",
+          "title": "src/library.ts"
+        },
+        {
+          "url": "https://github.com/dzackgarza/zotero-local-write-api/blob/a8a586b2f6d6bd972884b967fc83416cf265120b/src/zotero-api.ts",
+          "title": "src/zotero-api.ts"
+        }
+      ],
+      "tags": [
+        "owned"
+      ],
+      "technology": "Zotero items/collections/preferences; Better BibTeX",
+      "description": {
+        "txt": "Resolves user-library items/collections, selected UI collection and collection IDs; obtains citation keys through Better BibTeX when installed; clones/copies stored attachment files; supplies typed wrappers for Zotero runtime APIs that external declarations under-model."
+      },
+      "title": "User-library and host API bridge",
+      "kind": "subsystem",
+      "id": "project.library.adapter"
+    },
+    "project.library.items": {
+      "metadata": {
+        "sourcePaths": "src/items.ts",
+        "ownership": "Repository-maintained implementation in inspected tree"
+      },
+      "style": {},
+      "links": [
+        {
+          "url": "https://github.com/dzackgarza/zotero-local-write-api/blob/a8a586b2f6d6bd972884b967fc83416cf265120b/src/items.ts",
+          "title": "src/items.ts"
+        }
+      ],
+      "tags": [
+        "owned"
+      ],
+      "technology": "Zotero.Item/Search/Attachments",
+      "description": {
+        "txt": "Creates items, updates fields or full JSON, attaches/edits notes and linked URLs, trashes/restores items, relinks files, changes attachment titles, finds regular top-level items by title and returns children with linked-url/missing/on-disk file states."
+      },
+      "title": "Item, note and attachment metadata operations",
+      "kind": "subsystem",
+      "id": "project.library.items"
+    },
+    "project.library.taxonomy": {
+      "metadata": {
+        "sourcePaths": [
+          "src/tags.ts",
+          "src/collections.ts"
+        ],
+        "ownership": "Repository-maintained implementation in inspected tree"
+      },
+      "style": {},
+      "links": [
+        {
+          "url": "https://github.com/dzackgarza/zotero-local-write-api/blob/a8a586b2f6d6bd972884b967fc83416cf265120b/src/tags.ts",
+          "title": "src/tags.ts"
+        },
+        {
+          "url": "https://github.com/dzackgarza/zotero-local-write-api/blob/a8a586b2f6d6bd972884b967fc83416cf265120b/src/collections.ts",
+          "title": "src/collections.ts"
+        }
+      ],
+      "tags": [
+        "owned"
+      ],
+      "technology": "Zotero.Tags; Collection; DB transaction",
+      "description": {
+        "txt": "Sets/adds/removes item tags and collections, renames/merges/deletes tags, purges unused tags in a database transaction, and creates/renames/moves/trashes/merges collections while checking forbidden descendant merges."
+      },
+      "title": "Tags and collection hierarchy",
+      "kind": "subsystem",
+      "id": "project.library.taxonomy"
+    },
+    "project.library.copymerge": {
+      "metadata": {
+        "sourcePaths": "src/item-copy-merge.ts",
+        "ownership": "Repository-maintained implementation in inspected tree"
+      },
+      "style": {},
+      "links": [
+        {
+          "url": "https://github.com/dzackgarza/zotero-local-write-api/blob/a8a586b2f6d6bd972884b967fc83416cf265120b/src/item-copy-merge.ts",
+          "title": "src/item-copy-merge.ts"
+        }
+      ],
+      "tags": [
+        "owned"
+      ],
+      "technology": "Zotero clone/saveTx; storage directory copies",
+      "description": {
+        "txt": "Clones items with notes/attachments and storage files; merges tags/relations and reparents children into a selected target before trashing the source. Reports actual copied/transferred counts."
+      },
+      "title": "Item copying and merging",
+      "kind": "subsystem",
+      "id": "project.library.copymerge"
+    },
+    "project.library.attach": {
+      "metadata": {
+        "sourcePaths": "src/attach.ts",
+        "state": "Temporary staging directory is removed in finally; imported attachments persist in Zotero-owned storage.",
+        "ownership": "Repository-maintained implementation in inspected tree"
+      },
+      "style": {},
+      "links": [
+        {
+          "url": "https://github.com/dzackgarza/zotero-local-write-api/blob/a8a586b2f6d6bd972884b967fc83416cf265120b/src/attach.ts",
+          "title": "src/attach.ts"
+        }
+      ],
+      "tags": [
+        "owned"
+      ],
+      "technology": "Zotero.Attachments; Mozilla file/stream APIs",
+      "description": {
+        "txt": "Selects child-item or standalone/selected-collection placement; accepts uploaded base64 bytes with sanitized filename or a path checked against configured allowed prefixes; copies/stages files in a unique temporary directory and imports them into Zotero storage."
+      },
+      "title": "Attachment import and staging",
+      "kind": "subsystem",
+      "id": "project.library.attach"
+    },
+    "project.ingestion.workflow": {
+      "metadata": {
+        "sourcePaths": [
+          "src/import-from-url.ts",
+          "src/identifier-import.ts",
+          "src/resolve-url.ts"
+        ],
+        "entrypoints": [
+          "handleImportFromUrl",
+          "handleImportBibTeX",
+          "handleImportByIdentifier",
+          "handleResolveUrl",
+          "fileWork"
+        ],
+        "ownership": "Repository-maintained implementation in inspected tree"
+      },
+      "style": {},
+      "links": [
+        {
+          "url": "https://github.com/dzackgarza/zotero-local-write-api/blob/a8a586b2f6d6bd972884b967fc83416cf265120b/src/import-from-url.ts",
+          "title": "src/import-from-url.ts"
+        },
+        {
+          "url": "https://github.com/dzackgarza/zotero-local-write-api/blob/a8a586b2f6d6bd972884b967fc83416cf265120b/src/identifier-import.ts",
+          "title": "src/identifier-import.ts"
+        },
+        {
+          "url": "https://github.com/dzackgarza/zotero-local-write-api/blob/a8a586b2f6d6bd972884b967fc83416cf265120b/src/resolve-url.ts",
+          "title": "src/resolve-url.ts"
+        }
+      ],
+      "tags": [
+        "owned"
+      ],
+      "technology": "Zotero ItemSaver/Translate; CSL JSON",
+      "description": {
+        "txt": "Fetches HTML/PDF sources, records identification attempts, saves identified work or validated caller fallback metadata, files existing items into collections and reports attachment failures. BibTeX/identifier imports share fileWork and ItemSaver behavior; resolve_url maps identified JSON to CSL."
+      },
+      "title": "Import, resolve and fallback orchestration",
+      "kind": "subsystem",
+      "id": "project.ingestion.workflow"
+    },
+    "project.ingestion.fetch": {
+      "metadata": {
+        "sourcePaths": "src/source-fetch.ts",
+        "entrypoints": [
+          "withSourceDirectory",
+          "fetchSource",
+          "requestService",
+          "requestJSON"
+        ],
+        "ownership": "Repository-maintained implementation in inspected tree"
+      },
+      "style": {},
+      "links": [
+        {
+          "url": "https://github.com/dzackgarza/zotero-local-write-api/blob/a8a586b2f6d6bd972884b967fc83416cf265120b/src/source-fetch.ts",
+          "title": "src/source-fetch.ts"
+        }
+      ],
+      "tags": [
+        "owned"
+      ],
+      "technology": "Zotero.HTTP; IOUtils; Valibot",
+      "description": {
+        "txt": "Requires HTTP(S), downloads through Zotero.HTTP into a unique source directory, distinguishes HTML/PDF, follows bounded HTML meta refreshes, parses HTML with Zotero utilities and removes downloaded temporary files when the caller finishes. Separates service failures from unexpected internal errors."
+      },
+      "title": "HTTP source acquisition and temporary lifetime",
+      "kind": "subsystem",
+      "id": "project.ingestion.fetch"
+    },
+    "project.ingestion.identification": {
+      "metadata": {
+        "sourcePaths": [
+          "src/identify-page.ts",
+          "src/source-methods.ts"
+        ],
+        "entrypoints": [
+          "identifyPage",
+          "identifyByIdentifier",
+          "identifyByPublishedBibTeX"
+        ],
+        "ownership": "Repository-maintained implementation in inspected tree"
+      },
+      "style": {},
+      "links": [
+        {
+          "url": "https://github.com/dzackgarza/zotero-local-write-api/blob/a8a586b2f6d6bd972884b967fc83416cf265120b/src/identify-page.ts",
+          "title": "src/identify-page.ts"
+        },
+        {
+          "url": "https://github.com/dzackgarza/zotero-local-write-api/blob/a8a586b2f6d6bd972884b967fc83416cf265120b/src/source-methods.ts",
+          "title": "src/source-methods.ts"
+        }
+      ],
+      "tags": [
+        "owned"
+      ],
+      "technology": "Zotero.Translate.Web/Import/Search",
+      "description": {
+        "txt": "Tries detected site translators, embedded page metadata, identifiers in URLs/page metadata and linked published BibTeX, then title/author/year service searches. Translations used for identification run without saving library items; attempt records preserve each method outcome."
+      },
+      "title": "Translation and identifier method chain",
+      "kind": "subsystem",
+      "id": "project.ingestion.identification"
+    },
+    "project.ingestion.services": {
+      "metadata": {
+        "sourcePaths": "src/metadata-services.ts",
+        "entrypoints": [
+          "EXTERNAL_SERVICES",
+          "identifyByService"
+        ],
+        "ownership": "Repository-maintained implementation in inspected tree"
+      },
+      "style": {},
+      "links": [
+        {
+          "url": "https://github.com/dzackgarza/zotero-local-write-api/blob/a8a586b2f6d6bd972884b967fc83416cf265120b/src/metadata-services.ts",
+          "title": "src/metadata-services.ts"
+        }
+      ],
+      "tags": [
+        "owned"
+      ],
+      "technology": "HTTP; Valibot; Atom XML",
+      "description": {
+        "txt": "Queries Crossref, zbMATH Open, arXiv and Open Library with a bounded candidate count; validates service-specific JSON/XML, compares normalized title/author/year, rejects ambiguity and resolves a single matching identifier through Zotero translators."
+      },
+      "title": "Metadata-service candidates",
+      "kind": "subsystem",
+      "id": "project.ingestion.services"
+    },
+    "project.ingestion.duplicates": {
+      "metadata": {
+        "sourcePaths": "src/duplicates.ts",
+        "entrypoints": [
+          "findExistingItem",
+          "fileExistingItem"
+        ],
+        "ownership": "Repository-maintained implementation in inspected tree"
+      },
+      "style": {},
+      "links": [
+        {
+          "url": "https://github.com/dzackgarza/zotero-local-write-api/blob/a8a586b2f6d6bd972884b967fc83416cf265120b/src/duplicates.ts",
+          "title": "src/duplicates.ts"
+        }
+      ],
+      "tags": [
+        "owned"
+      ],
+      "technology": "Zotero DB/search; normalized identity fields",
+      "description": {
+        "txt": "Builds identity keys from translated metadata; searches the user-library database for DOI, ISBN, URL/title and compatible title/creator/year matches; returns an existing item or allows save, then adds requested collections to reused items."
+      },
+      "title": "Existing-work matching",
+      "kind": "subsystem",
+      "id": "project.ingestion.duplicates"
+    },
+    "project.pdf.lifecycle": {
+      "metadata": {
+        "sourcePaths": "src/pdf-recognition.ts",
+        "entrypoints": [
+          "withRecognizedPdf",
+          "eraseAbandonedPdf",
+          "heldFromSync",
+          "adoptPdf",
+          "storePdf"
+        ],
+        "state": "Held-PDF preference records interrupted work; final attachment storage belongs to Zotero.",
+        "ownership": "Repository-maintained implementation in inspected tree"
+      },
+      "style": {},
+      "links": [
+        {
+          "url": "https://github.com/dzackgarza/zotero-local-write-api/blob/a8a586b2f6d6bd972884b967fc83416cf265120b/src/pdf-recognition.ts",
+          "title": "src/pdf-recognition.ts"
+        }
+      ],
+      "tags": [
+        "owned"
+      ],
+      "technology": "Mutex; Zotero.Sync.Runner; preferences",
+      "description": {
+        "txt": "Uses a mutex, waits for current sync to finish and holds future sync while a PDF is temporarily stored/recognized. Persists the held attachment key for startup cleanup, adopts/renames successful attachments when requested, erases remaining standalone attachments and resumes sync in finally."
+      },
+      "title": "Temporary attachment, sync hold and recovery",
+      "kind": "subsystem",
+      "id": "project.pdf.lifecycle"
+    },
+    "project.pdf.recognizer": {
+      "metadata": {
+        "sourcePaths": "src/pdf-recognizer.ts",
+        "ownership": "Explicit port from Zotero recognizeDocument.js at 85bff00a3cf438a7d2290aa39a35b7ee49d92ecc, adapted to return unsaved item JSON."
+      },
+      "style": {},
+      "links": [
+        {
+          "url": "https://github.com/dzackgarza/zotero-local-write-api/blob/a8a586b2f6d6bd972884b967fc83416cf265120b/src/pdf-recognizer.ts",
+          "title": "src/pdf-recognizer.ts"
+        }
+      ],
+      "tags": [
+        "upstream"
+      ],
+      "technology": "PDFWorker; Zotero API client; Valibot",
+      "description": {
+        "txt": "Extracts PDF text via Zotero PDFWorker, calls the configured Zotero recognizer service, resolves returned arXiv/DOI/ISBN identifiers in order, or builds translator item JSON from title/authors and bibliographic fields. Returns metadata rather than saving the parent item itself."
+      },
+      "title": "Upstream-derived non-saving recognizer",
+      "kind": "subsystem",
+      "id": "project.pdf.recognizer"
+    },
+    "project.contract.generated_types": {
+      "metadata": {
+        "sourcePaths": [
+          "src/generated/openapi.ts",
+          "dev/openapi-types.sh"
+        ],
+        "ownership": "Generated from repository-owned openapi.yaml; do not edit by hand."
+      },
+      "style": {},
+      "links": [
+        {
+          "url": "https://github.com/dzackgarza/zotero-local-write-api/blob/a8a586b2f6d6bd972884b967fc83416cf265120b/src/generated/openapi.ts",
+          "title": "src/generated/openapi.ts"
+        },
+        {
+          "url": "https://github.com/dzackgarza/zotero-local-write-api/blob/a8a586b2f6d6bd972884b967fc83416cf265120b/dev/openapi-types.sh",
+          "title": "dev/openapi-types.sh"
+        }
+      ],
+      "tags": [
+        "generated"
+      ],
+      "technology": "openapi-typescript",
+      "description": {
+        "txt": "Generated path/component declarations derive from openapi.yaml through the checked generation script and are imported as types by the client and item response code."
+      },
+      "title": "Generated API declarations",
+      "kind": "subsystem",
+      "id": "project.contract.generated_types"
+    },
+    "project.engineering.scaffolding": {
+      "metadata": {
+        "sourcePaths": [
+          ".specify/scripts/bash/common.sh",
+          ".specify/scripts/bash/setup-plan.sh",
+          ".specify/scripts/bash/markdown_sections.py"
+        ],
+        "ownership": "Repository-maintained implementation in inspected tree"
+      },
+      "style": {},
+      "links": [
+        {
+          "url": "https://github.com/dzackgarza/zotero-local-write-api/blob/a8a586b2f6d6bd972884b967fc83416cf265120b/.specify/scripts/bash/common.sh",
+          "title": ".specify/scripts/bash/common.sh"
+        },
+        {
+          "url": "https://github.com/dzackgarza/zotero-local-write-api/blob/a8a586b2f6d6bd972884b967fc83416cf265120b/.specify/scripts/bash/setup-plan.sh",
+          "title": ".specify/scripts/bash/setup-plan.sh"
+        },
+        {
+          "url": "https://github.com/dzackgarza/zotero-local-write-api/blob/a8a586b2f6d6bd972884b967fc83416cf265120b/.specify/scripts/bash/markdown_sections.py",
+          "title": ".specify/scripts/bash/markdown_sections.py"
+        }
+      ],
+      "tags": [
+        "build"
+      ],
+      "technology": "Bash; Python",
+      "description": {
+        "txt": "Bash entrypoints resolve repository/feature paths, validate prerequisites, create feature branches and initialize specification templates; a Python section engine applies named Markdown-section replacements. These tools support development and are not called by the add-on runtime."
+      },
+      "title": "Spec-kit development scaffold",
+      "kind": "subsystem",
+      "id": "project.engineering.scaffolding"
+    }
+  },
+  "relations": {
+    "fxhtr2": {
+      "links": [
+        {
+          "url": "https://github.com/dzackgarza/zotero-local-write-api/blob/a8a586b2f6d6bd972884b967fc83416cf265120b/src/bootstrap.ts",
+          "title": "src/bootstrap.ts:startup and endpoint registration"
+        }
+      ],
+      "metadata": {
+        "evidence": "src/bootstrap.ts:startup and endpoint registration"
+      },
+      "technology": "Zotero lifecycle/Server.Endpoints",
+      "source": {
+        "model": "zotero"
+      },
+      "target": {
+        "model": "project.host"
+      },
+      "id": "fxhtr2",
+      "title": "Calls add-on lifecycle and registered endpoint constructors"
+    },
+    "381ch8": {
+      "links": [
+        {
+          "url": "https://github.com/dzackgarza/zotero-local-write-api/blob/a8a586b2f6d6bd972884b967fc83416cf265120b/src/bootstrap.ts",
+          "title": "src/bootstrap.ts:AttachEndpoint and WriteEndpoint"
+        }
+      ],
+      "metadata": {
+        "evidence": "src/bootstrap.ts:AttachEndpoint and WriteEndpoint"
+      },
+      "technology": "bearerAuthFailure",
+      "source": {
+        "model": "project.host"
+      },
+      "target": {
+        "model": "project.request"
+      },
+      "id": "381ch8",
+      "title": "Checks each write/attach request"
+    },
+    "mpib6q": {
+      "links": [
+        {
+          "url": "https://github.com/dzackgarza/zotero-local-write-api/blob/a8a586b2f6d6bd972884b967fc83416cf265120b/src/bootstrap.ts",
+          "title": "src/bootstrap.ts:WriteEndpoint"
+        }
+      ],
+      "metadata": {
+        "evidence": "src/bootstrap.ts:WriteEndpoint"
+      },
+      "technology": "handleWriteRequest",
+      "source": {
+        "model": "project.host"
+      },
+      "target": {
+        "model": "project.dispatch"
+      },
+      "id": "mpib6q",
+      "title": "Forwards authorized write body"
+    },
+    "3iszgp": {
+      "links": [
+        {
+          "url": "https://github.com/dzackgarza/zotero-local-write-api/blob/a8a586b2f6d6bd972884b967fc83416cf265120b/src/bootstrap.ts",
+          "title": "src/bootstrap.ts:AttachEndpoint"
+        }
+      ],
+      "metadata": {
+        "evidence": "src/bootstrap.ts:AttachEndpoint"
+      },
+      "technology": "handleAttachRequest",
+      "source": {
+        "model": "project.host"
+      },
+      "target": {
+        "model": "project.library.attach"
+      },
+      "id": "3iszgp",
+      "title": "Forwards authorized attachment body"
+    },
+    "1wjjkwc": {
+      "links": [
+        {
+          "url": "https://github.com/dzackgarza/zotero-local-write-api/blob/a8a586b2f6d6bd972884b967fc83416cf265120b/src/write.ts",
+          "title": "src/write.ts:writeHandlers"
+        }
+      ],
+      "metadata": {
+        "evidence": "src/write.ts:writeHandlers"
+      },
+      "technology": "handler map",
+      "source": {
+        "model": "project.dispatch"
+      },
+      "target": {
+        "model": "project.library.items"
+      },
+      "id": "1wjjkwc",
+      "title": "Dispatches item/note/lookup operations"
+    },
+    "1cwpupo": {
+      "links": [
+        {
+          "url": "https://github.com/dzackgarza/zotero-local-write-api/blob/a8a586b2f6d6bd972884b967fc83416cf265120b/src/write.ts",
+          "title": "src/write.ts:writeHandlers"
+        }
+      ],
+      "metadata": {
+        "evidence": "src/write.ts:writeHandlers"
+      },
+      "technology": "handler map",
+      "source": {
+        "model": "project.dispatch"
+      },
+      "target": {
+        "model": "project.library.taxonomy"
+      },
+      "id": "1cwpupo",
+      "title": "Dispatches tag/collection operations"
+    },
+    "13wwvat": {
+      "links": [
+        {
+          "url": "https://github.com/dzackgarza/zotero-local-write-api/blob/a8a586b2f6d6bd972884b967fc83416cf265120b/src/write.ts",
+          "title": "src/write.ts:writeHandlers"
+        }
+      ],
+      "metadata": {
+        "evidence": "src/write.ts:writeHandlers"
+      },
+      "technology": "handler map",
+      "source": {
+        "model": "project.dispatch"
+      },
+      "target": {
+        "model": "project.library.copymerge"
+      },
+      "id": "13wwvat",
+      "title": "Dispatches copy/merge operations"
+    },
+    "yxjybz": {
+      "links": [
+        {
+          "url": "https://github.com/dzackgarza/zotero-local-write-api/blob/a8a586b2f6d6bd972884b967fc83416cf265120b/src/write.ts",
+          "title": "src/write.ts:writeHandlers"
+        }
+      ],
+      "metadata": {
+        "evidence": "src/write.ts:writeHandlers"
+      },
+      "technology": "handler map",
+      "source": {
+        "model": "project.dispatch"
+      },
+      "target": {
+        "model": "project.ingestion.workflow"
+      },
+      "id": "yxjybz",
+      "title": "Dispatches URL/BibTeX/identifier operations"
+    },
+    "16wxxlq": {
+      "links": [
+        {
+          "url": "https://github.com/dzackgarza/zotero-local-write-api/blob/a8a586b2f6d6bd972884b967fc83416cf265120b/src/items.ts",
+          "title": "src/items.ts"
+        }
+      ],
+      "metadata": {
+        "evidence": "src/items.ts"
+      },
+      "technology": "library helpers",
+      "source": {
+        "model": "project.library.items"
+      },
+      "target": {
+        "model": "project.library.adapter"
+      },
+      "id": "16wxxlq",
+      "title": "Resolves user items/collections and citation keys"
+    },
+    "1l22ez6": {
+      "links": [
+        {
+          "url": "https://github.com/dzackgarza/zotero-local-write-api/blob/a8a586b2f6d6bd972884b967fc83416cf265120b/src/attach.ts",
+          "title": "src/attach.ts:placeAttachment"
+        }
+      ],
+      "metadata": {
+        "evidence": "src/attach.ts:placeAttachment"
+      },
+      "technology": "library helpers",
+      "source": {
+        "model": "project.library.attach"
+      },
+      "target": {
+        "model": "project.library.adapter"
+      },
+      "id": "1l22ez6",
+      "title": "Resolves parent/selected collection"
+    },
+    "17w9eg7": {
+      "links": [
+        {
+          "url": "https://github.com/dzackgarza/zotero-local-write-api/blob/a8a586b2f6d6bd972884b967fc83416cf265120b/src/item-copy-merge.ts",
+          "title": "src/item-copy-merge.ts:handleCopyItem"
+        }
+      ],
+      "metadata": {
+        "evidence": "src/item-copy-merge.ts:handleCopyItem"
+      },
+      "technology": "cloneChildAttachmentToParent",
+      "source": {
+        "model": "project.library.copymerge"
+      },
+      "target": {
+        "model": "project.library.adapter"
+      },
+      "id": "17w9eg7",
+      "title": "Clones storage files and children"
+    },
+    "2koxwh": {
+      "links": [
+        {
+          "url": "https://github.com/dzackgarza/zotero-local-write-api/blob/a8a586b2f6d6bd972884b967fc83416cf265120b/src/library.ts",
+          "title": "src/library.ts:citationKey"
+        }
+      ],
+      "metadata": {
+        "evidence": "src/library.ts:citationKey"
+      },
+      "technology": "BetterBibTeX.ready/KeyManager.update",
+      "source": {
+        "model": "project.library.adapter"
+      },
+      "target": {
+        "model": "betterbibtex"
+      },
+      "id": "2koxwh",
+      "title": "Obtains current citation key when installed"
+    },
+    "a1q0g7": {
+      "links": [
+        {
+          "url": "https://github.com/dzackgarza/zotero-local-write-api/blob/a8a586b2f6d6bd972884b967fc83416cf265120b/src/library.ts",
+          "title": "src/library.ts"
+        }
+      ],
+      "metadata": {
+        "evidence": [
+          "src/library.ts",
+          "src/zotero-api.ts"
+        ]
+      },
+      "technology": "Zotero APIs",
+      "source": {
+        "model": "project.library.adapter"
+      },
+      "target": {
+        "model": "zotero"
+      },
+      "id": "a1q0g7",
+      "title": "Resolves and persists library entities"
+    },
+    "g6r9za": {
+      "links": [
+        {
+          "url": "https://github.com/dzackgarza/zotero-local-write-api/blob/a8a586b2f6d6bd972884b967fc83416cf265120b/src/tags.ts",
+          "title": "src/tags.ts"
+        }
+      ],
+      "metadata": {
+        "evidence": [
+          "src/tags.ts",
+          "src/collections.ts"
+        ]
+      },
+      "technology": "Zotero APIs",
+      "source": {
+        "model": "project.library.taxonomy"
+      },
+      "target": {
+        "model": "zotero"
+      },
+      "id": "g6r9za",
+      "title": "Mutates tags and collection hierarchy"
+    },
+    "1bw2j9s": {
+      "links": [
+        {
+          "url": "https://github.com/dzackgarza/zotero-local-write-api/blob/a8a586b2f6d6bd972884b967fc83416cf265120b/src/attach.ts",
+          "title": "src/attach.ts:importIntoTarget"
+        }
+      ],
+      "metadata": {
+        "evidence": "src/attach.ts:importIntoTarget"
+      },
+      "technology": "Attachments.importFromFile",
+      "source": {
+        "model": "project.library.attach"
+      },
+      "target": {
+        "model": "zotero"
+      },
+      "id": "1bw2j9s",
+      "title": "Imports staged files into managed storage"
+    },
+    "ttku2u": {
+      "links": [
+        {
+          "url": "https://github.com/dzackgarza/zotero-local-write-api/blob/a8a586b2f6d6bd972884b967fc83416cf265120b/src/import-from-url.ts",
+          "title": "src/import-from-url.ts:handleImportFromUrl"
+        }
+      ],
+      "metadata": {
+        "evidence": [
+          "src/import-from-url.ts:handleImportFromUrl",
+          "src/resolve-url.ts:handleResolveUrl"
+        ]
+      },
+      "technology": "withSourceDirectory/fetchSource",
+      "source": {
+        "model": "project.ingestion.workflow"
+      },
+      "target": {
+        "model": "project.ingestion.fetch"
+      },
+      "id": "ttku2u",
+      "title": "Acquires source with scoped temporary files"
+    },
+    "1nimuer": {
+      "links": [
+        {
+          "url": "https://github.com/dzackgarza/zotero-local-write-api/blob/a8a586b2f6d6bd972884b967fc83416cf265120b/src/import-from-url.ts",
+          "title": "src/import-from-url.ts:identifySource"
+        }
+      ],
+      "metadata": {
+        "evidence": [
+          "src/import-from-url.ts:identifySource",
+          "src/resolve-url.ts:resolveSource"
+        ]
+      },
+      "technology": "identifyPage/identifyByIdentifier",
+      "source": {
+        "model": "project.ingestion.workflow"
+      },
+      "target": {
+        "model": "project.ingestion.identification"
+      },
+      "id": "1nimuer",
+      "title": "Identifies HTML or URL identifiers"
+    },
+    "18pqbmk": {
+      "links": [
+        {
+          "url": "https://github.com/dzackgarza/zotero-local-write-api/blob/a8a586b2f6d6bd972884b967fc83416cf265120b/src/import-from-url.ts",
+          "title": "src/import-from-url.ts:fileWork"
+        }
+      ],
+      "metadata": {
+        "evidence": "src/import-from-url.ts:fileWork"
+      },
+      "technology": "findExistingItem/fileExistingItem",
+      "source": {
+        "model": "project.ingestion.workflow"
+      },
+      "target": {
+        "model": "project.ingestion.duplicates"
+      },
+      "id": "18pqbmk",
+      "title": "Reuses existing work before save"
+    },
+    "134qzip": {
+      "links": [
+        {
+          "url": "https://github.com/dzackgarza/zotero-local-write-api/blob/a8a586b2f6d6bd972884b967fc83416cf265120b/src/import-from-url.ts",
+          "title": "src/import-from-url.ts:importPdfSource"
+        }
+      ],
+      "metadata": {
+        "evidence": [
+          "src/import-from-url.ts:importPdfSource",
+          "src/resolve-url.ts:resolveByRecognition"
+        ]
+      },
+      "technology": "withRecognizedPdf/adoptPdf",
+      "source": {
+        "model": "project.ingestion.workflow"
+      },
+      "target": {
+        "model": "project.pdf.lifecycle"
+      },
+      "id": "134qzip",
+      "title": "Recognizes PDF and adopts requested attachment"
+    },
+    "1wdm3u1": {
+      "links": [
+        {
+          "url": "https://github.com/dzackgarza/zotero-local-write-api/blob/a8a586b2f6d6bd972884b967fc83416cf265120b/src/identify-page.ts",
+          "title": "src/identify-page.ts:identifyByServices"
+        }
+      ],
+      "metadata": {
+        "evidence": "src/identify-page.ts:identifyByServices"
+      },
+      "technology": "EXTERNAL_SERVICES/identifyByService",
+      "source": {
+        "model": "project.ingestion.identification"
+      },
+      "target": {
+        "model": "project.ingestion.services"
+      },
+      "id": "1wdm3u1",
+      "title": "Uses external candidates after page methods miss"
+    },
+    "pmfdd6": {
+      "links": [
+        {
+          "url": "https://github.com/dzackgarza/zotero-local-write-api/blob/a8a586b2f6d6bd972884b967fc83416cf265120b/src/metadata-services.ts",
+          "title": "src/metadata-services.ts:identifyByService"
+        }
+      ],
+      "metadata": {
+        "evidence": "src/metadata-services.ts:identifyByService"
+      },
+      "technology": "resolveIdentifier",
+      "source": {
+        "model": "project.ingestion.services"
+      },
+      "target": {
+        "model": "project.ingestion.identification"
+      },
+      "id": "pmfdd6",
+      "title": "Resolves one matched identifier"
+    },
+    "1w0mvoa": {
+      "links": [
+        {
+          "url": "https://github.com/dzackgarza/zotero-local-write-api/blob/a8a586b2f6d6bd972884b967fc83416cf265120b/src/source-fetch.ts",
+          "title": "src/source-fetch.ts:downloadSource and requestService"
+        }
+      ],
+      "metadata": {
+        "evidence": "src/source-fetch.ts:downloadSource and requestService"
+      },
+      "technology": "Zotero.HTTP",
+      "source": {
+        "model": "project.ingestion.fetch"
+      },
+      "target": {
+        "model": "bibliography"
+      },
+      "id": "1w0mvoa",
+      "title": "Downloads pages/PDFs and service responses"
+    },
+    "alo7nr": {
+      "links": [
+        {
+          "url": "https://github.com/dzackgarza/zotero-local-write-api/blob/a8a586b2f6d6bd972884b967fc83416cf265120b/src/metadata-services.ts",
+          "title": "src/metadata-services.ts:EXTERNAL_SERVICES"
+        }
+      ],
+      "metadata": {
+        "evidence": "src/metadata-services.ts:EXTERNAL_SERVICES"
+      },
+      "technology": "HTTP JSON/XML",
+      "source": {
+        "model": "project.ingestion.services"
+      },
+      "target": {
+        "model": "bibliography"
+      },
+      "id": "alo7nr",
+      "title": "Queries bounded metadata candidates"
+    },
+    "1meaxdt": {
+      "links": [
+        {
+          "url": "https://github.com/dzackgarza/zotero-local-write-api/blob/a8a586b2f6d6bd972884b967fc83416cf265120b/src/pdf-recognition.ts",
+          "title": "src/pdf-recognition.ts:withRecognizedPdf"
+        }
+      ],
+      "metadata": {
+        "evidence": "src/pdf-recognition.ts:withRecognizedPdf"
+      },
+      "technology": "recognizeAttachment",
+      "source": {
+        "model": "project.pdf.lifecycle"
+      },
+      "target": {
+        "model": "project.pdf.recognizer"
+      },
+      "id": "1meaxdt",
+      "title": "Recognizes temporarily stored attachment"
+    },
+    "1pk25tp": {
+      "links": [
+        {
+          "url": "https://github.com/dzackgarza/zotero-local-write-api/blob/a8a586b2f6d6bd972884b967fc83416cf265120b/src/pdf-recognizer.ts",
+          "title": "src/pdf-recognizer.ts:queryRecognizer"
+        }
+      ],
+      "metadata": {
+        "evidence": "src/pdf-recognizer.ts:queryRecognizer"
+      },
+      "technology": "APIClient.makeRequest",
+      "source": {
+        "model": "project.pdf.recognizer"
+      },
+      "target": {
+        "model": "recognition_service"
+      },
+      "id": "1pk25tp",
+      "title": "Posts extracted PDF recognition data"
+    },
+    "hk3a0w": {
+      "links": [
+        {
+          "url": "https://github.com/dzackgarza/zotero-local-write-api/blob/a8a586b2f6d6bd972884b967fc83416cf265120b/src/pdf-recognition.ts",
+          "title": "src/pdf-recognition.ts:heldFromSync and adoptPdf"
+        }
+      ],
+      "metadata": {
+        "evidence": "src/pdf-recognition.ts:heldFromSync and adoptPdf"
+      },
+      "technology": "Zotero.Sync.Runner/Attachments/Item",
+      "source": {
+        "model": "project.pdf.lifecycle"
+      },
+      "target": {
+        "model": "zotero"
+      },
+      "id": "hk3a0w",
+      "title": "Holds sync, stores/renames/erases attachment"
+    },
+    "nd02n5": {
+      "links": [
+        {
+          "url": "https://github.com/dzackgarza/zotero-local-write-api/blob/a8a586b2f6d6bd972884b967fc83416cf265120b/src/bootstrap.ts",
+          "title": "src/bootstrap.ts:startup"
+        }
+      ],
+      "metadata": {
+        "evidence": "src/bootstrap.ts:startup"
+      },
+      "technology": "eraseAbandonedPdf",
+      "source": {
+        "model": "project.host"
+      },
+      "target": {
+        "model": "project.pdf.lifecycle"
+      },
+      "id": "nd02n5",
+      "title": "Recovers interrupted held PDF at startup"
+    },
+    "1bcwwd4": {
+      "links": [
+        {
+          "url": "https://github.com/dzackgarza/zotero-local-write-api/blob/a8a586b2f6d6bd972884b967fc83416cf265120b/src/write.ts",
+          "title": "src/write.ts:handleSync and handleRunJavascript"
+        }
+      ],
+      "metadata": {
+        "evidence": "src/write.ts:handleSync and handleRunJavascript"
+      },
+      "technology": "Runner.sync/AsyncFunction",
+      "source": {
+        "model": "project.dispatch"
+      },
+      "target": {
+        "model": "zotero"
+      },
+      "id": "1bcwwd4",
+      "title": "Runs foreground sync or privileged JavaScript"
+    },
+    "y9bd5r": {
+      "links": [
+        {
+          "url": "https://github.com/dzackgarza/zotero-local-write-api/blob/a8a586b2f6d6bd972884b967fc83416cf265120b/src/bootstrap.ts",
+          "title": "src/bootstrap.ts:openApiSpecText"
+        }
+      ],
+      "metadata": {
+        "evidence": "src/bootstrap.ts:openApiSpecText"
+      },
+      "technology": "bundled openapi.yaml",
+      "source": {
+        "model": "project.contract"
+      },
+      "target": {
+        "model": "project.host"
+      },
+      "id": "y9bd5r",
+      "title": "Describes registered endpoint contract"
+    },
+    "bk0egz": {
+      "links": [
+        {
+          "url": "https://github.com/dzackgarza/zotero-local-write-api/blob/a8a586b2f6d6bd972884b967fc83416cf265120b/dev/cloudflared/require-write-token.sh",
+          "title": "dev/cloudflared/require-write-token.sh"
+        }
+      ],
+      "metadata": {
+        "evidence": [
+          "dev/cloudflared/require-write-token.sh",
+          "systemd/zotero-write-tunnel.service"
+        ]
+      },
+      "technology": "HTTP probe; systemd ExecStart",
+      "source": {
+        "model": "project.delivery"
+      },
+      "target": {
+        "model": "tunnel"
+      },
+      "id": "bk0egz",
+      "title": "Checks authorization then starts optional tunnel"
+    },
+    "8ntr0z": {
+      "links": [
+        {
+          "url": "https://github.com/dzackgarza/zotero-local-write-api/blob/a8a586b2f6d6bd972884b967fc83416cf265120b/build.py",
+          "title": "build.py:compile_typescript and build_xpi"
+        }
+      ],
+      "metadata": {
+        "evidence": "build.py:compile_typescript and build_xpi"
+      },
+      "technology": "esbuild/XPI",
+      "source": {
+        "model": "project.delivery"
+      },
+      "target": {
+        "model": "project.host"
+      },
+      "id": "8ntr0z",
+      "title": "Bundles bootstrap and injected endpoint constants"
+    }
+  },
+  "globals": {
+    "predicates": {},
+    "dynamicPredicates": {},
+    "styles": {}
+  },
+  "views": {
+    "index": {
+      "_type": "element",
+      "tags": null,
+      "links": null,
+      "_stage": "computed",
+      "sourcePath": "model.c4",
+      "description": null,
+      "title": "Repository and external boundaries",
+      "id": "index",
+      "autoLayout": {
+        "direction": "TB"
+      },
+      "edges": [
+        {
+          "id": "1g3c3c6",
+          "parent": null,
+          "source": "project",
+          "target": "zotero",
+          "label": "[...]",
+          "relations": [
+            "a1q0g7",
+            "g6r9za",
+            "1bw2j9s",
+            "hk3a0w",
+            "1bcwwd4"
+          ],
+          "color": "gray",
+          "line": "dashed",
+          "head": "normal"
+        },
+        {
+          "id": "zv3io6",
+          "parent": null,
+          "source": "zotero",
+          "target": "project",
+          "label": "Calls add-on lifecycle and registered endpoint constructors",
+          "relations": [
+            "fxhtr2"
+          ],
+          "color": "gray",
+          "line": "dashed",
+          "head": "normal",
+          "technology": "Zotero lifecycle/Server.Endpoints"
+        },
+        {
+          "id": "g4q1hl",
+          "parent": null,
+          "source": "project",
+          "target": "bibliography",
+          "label": "[...]",
+          "relations": [
+            "1w0mvoa",
+            "alo7nr"
+          ],
+          "color": "gray",
+          "line": "dashed",
+          "head": "normal"
+        },
+        {
+          "id": "1x6euhm",
+          "parent": null,
+          "source": "project",
+          "target": "recognition_service",
+          "label": "Posts extracted PDF recognition data",
+          "relations": [
+            "1pk25tp"
+          ],
+          "color": "gray",
+          "line": "dashed",
+          "head": "normal",
+          "technology": "APIClient.makeRequest"
+        },
+        {
+          "id": "12y8zn3",
+          "parent": null,
+          "source": "project",
+          "target": "betterbibtex",
+          "label": "Obtains current citation key when installed",
+          "relations": [
+            "2koxwh"
+          ],
+          "color": "gray",
+          "line": "dashed",
+          "head": "normal",
+          "technology": "BetterBibTeX.ready/KeyManager.update"
+        },
+        {
+          "id": "1mtf0rb",
+          "parent": null,
+          "source": "project",
+          "target": "tunnel",
+          "label": "Checks authorization then starts optional tunnel",
+          "relations": [
+            "bk0egz"
+          ],
+          "color": "gray",
+          "line": "dashed",
+          "head": "normal",
+          "technology": "HTTP probe; systemd ExecStart"
+        }
+      ],
+      "nodes": [
+        {
+          "id": "project",
+          "parent": null,
+          "level": 0,
+          "children": [],
+          "inEdges": [
+            "zv3io6"
+          ],
+          "outEdges": [
+            "1g3c3c6",
+            "g4q1hl",
+            "1x6euhm",
+            "12y8zn3",
+            "1mtf0rb"
+          ],
+          "title": "Zotero Local Write API",
+          "modelRef": "project",
+          "shape": "rectangle",
+          "color": "primary",
+          "style": {
+            "opacity": 15,
+            "size": "md"
+          },
+          "description": {
+            "txt": "A privileged Zotero add-on that registers write, attachment, version and OpenAPI endpoints on Zotero's existing local HTTP server. It adapts structured requests into Zotero item/tag/collection operations, attachment storage, bibliographic import/resolution, PDF recognition and synchronization."
+          },
+          "tags": [
+            "owned"
+          ],
+          "metadata": {
+            "sourcePaths": [
+              "src/bootstrap.ts",
+              "src/write.ts",
+              "config.yml"
+            ],
+            "ownership": "Repository-owned add-on and adapters. Zotero owns the HTTP host, library database, item/collection/attachment/translation APIs and synchronization engine. src/pdf-recognizer.ts explicitly ports recognition logic from zotero/zotero commit 85bff00a3cf438a7d2290aa39a35b7ee49d92ecc; that inherited implementation is identified separately. Generated OpenAPI types are distinct from authored request handling.",
+            "sourceRevision": "a8a586b2f6d6bd972884b967fc83416cf265120b"
+          },
+          "links": [
+            {
+              "url": "https://github.com/dzackgarza/zotero-local-write-api/blob/a8a586b2f6d6bd972884b967fc83416cf265120b/src/bootstrap.ts",
+              "title": "src/bootstrap.ts"
+            },
+            {
+              "url": "https://github.com/dzackgarza/zotero-local-write-api/blob/a8a586b2f6d6bd972884b967fc83416cf265120b/src/write.ts",
+              "title": "src/write.ts"
+            },
+            {
+              "url": "https://github.com/dzackgarza/zotero-local-write-api/blob/a8a586b2f6d6bd972884b967fc83416cf265120b/config.yml",
+              "title": "config.yml"
+            }
+          ],
+          "technology": "TypeScript; Zotero privileged APIs; Python packaging; OpenAPI",
+          "kind": "repository",
+          "navigateTo": "subsystems"
+        },
+        {
+          "id": "zotero",
+          "parent": null,
+          "level": 0,
+          "children": [],
+          "inEdges": [
+            "1g3c3c6"
+          ],
+          "outEdges": [
+            "zv3io6"
+          ],
+          "title": "Zotero host and library",
+          "modelRef": "zotero",
+          "shape": "rectangle",
+          "color": "primary",
+          "style": {
+            "opacity": 15,
+            "size": "md"
+          },
+          "description": {
+            "txt": "Owns local HTTP listening, privileged APIs, library database/storage, item/collection transactions, translators, PDF worker, preferences and synchronization engine."
+          },
+          "tags": [
+            "external"
+          ],
+          "metadata": {
+            "ownership": "External dependency; implementation is outside this repository"
+          },
+          "technology": "In-process privileged host APIs",
+          "kind": "externalService"
+        },
+        {
+          "id": "bibliography",
+          "parent": null,
+          "level": 0,
+          "children": [],
+          "inEdges": [
+            "g4q1hl"
+          ],
+          "outEdges": [],
+          "title": "Bibliographic sites and metadata services",
+          "modelRef": "bibliography",
+          "shape": "rectangle",
+          "color": "primary",
+          "style": {
+            "opacity": 15,
+            "size": "md"
+          },
+          "description": {
+            "txt": "Provides fetched pages/PDFs and Crossref, zbMATH, arXiv, Open Library and translator-specific records."
+          },
+          "tags": [
+            "external"
+          ],
+          "metadata": {
+            "ownership": "External dependency; implementation is outside this repository"
+          },
+          "technology": "HTTP/HTTPS via Zotero",
+          "kind": "externalService"
+        },
+        {
+          "id": "recognition_service",
+          "parent": null,
+          "level": 0,
+          "children": [],
+          "inEdges": [
+            "1x6euhm"
+          ],
+          "outEdges": [],
+          "title": "Zotero recognition service",
+          "modelRef": "recognition_service",
+          "shape": "rectangle",
+          "color": "primary",
+          "style": {
+            "opacity": 15,
+            "size": "md"
+          },
+          "description": {
+            "txt": "Accepts extracted PDF text/metadata and answers candidate identifiers and bibliographic fields."
+          },
+          "tags": [
+            "external"
+          ],
+          "metadata": {
+            "ownership": "External dependency; implementation is outside this repository"
+          },
+          "technology": "Zotero API client POST JSON",
+          "kind": "externalService"
+        },
+        {
+          "id": "betterbibtex",
+          "parent": null,
+          "level": 0,
+          "children": [],
+          "inEdges": [
+            "12y8zn3"
+          ],
+          "outEdges": [],
+          "title": "Better BibTeX add-on",
+          "modelRef": "betterbibtex",
+          "shape": "rectangle",
+          "color": "primary",
+          "style": {
+            "opacity": 15,
+            "size": "md"
+          },
+          "description": {
+            "txt": "Optionally creates/updates citation keys before API responses."
+          },
+          "tags": [
+            "external"
+          ],
+          "metadata": {
+            "ownership": "External dependency; implementation is outside this repository"
+          },
+          "technology": "In-process add-on API",
+          "kind": "externalService"
+        },
+        {
+          "id": "tunnel",
+          "parent": null,
+          "level": 0,
+          "children": [],
+          "inEdges": [
+            "1mtf0rb"
+          ],
+          "outEdges": [],
+          "title": "cloudflared",
+          "modelRef": "tunnel",
+          "shape": "rectangle",
+          "color": "primary",
+          "style": {
+            "opacity": 15,
+            "size": "md"
+          },
+          "description": {
+            "txt": "Publishes configured endpoint paths through an optional tunnel; mutation authentication remains in this add-on."
+          },
+          "tags": [
+            "external"
+          ],
+          "metadata": {
+            "ownership": "External dependency; implementation is outside this repository"
+          },
+          "technology": "Systemd-managed child process; loopback HTTP",
+          "kind": "externalProcess"
+        }
+      ],
+      "hash": "U2lvtFGi9fUkNqn66SsyWvojlccosG3L3VLUoBXOmqc"
+    },
+    "subsystems": {
+      "_type": "element",
+      "tags": null,
+      "links": null,
+      "viewOf": "project",
+      "_stage": "computed",
+      "sourcePath": "model.c4",
+      "description": null,
+      "title": "Major subsystems",
+      "id": "subsystems",
+      "autoLayout": {
+        "direction": "TB"
+      },
+      "edges": [
+        {
+          "id": "5no0yj",
+          "parent": null,
+          "source": "project.host",
+          "target": "project.request",
+          "label": "Checks each write/attach request",
+          "relations": [
+            "381ch8"
+          ],
+          "color": "gray",
+          "line": "dashed",
+          "head": "normal",
+          "technology": "bearerAuthFailure"
+        },
+        {
+          "id": "12rrm9m",
+          "parent": null,
+          "source": "project.host",
+          "target": "project.dispatch",
+          "label": "Forwards authorized write body",
+          "relations": [
+            "mpib6q"
+          ],
+          "color": "gray",
+          "line": "dashed",
+          "head": "normal",
+          "technology": "handleWriteRequest"
+        },
+        {
+          "id": "1q1tiz9",
+          "parent": null,
+          "source": "project.host",
+          "target": "project.library",
+          "label": "Forwards authorized attachment body",
+          "relations": [
+            "3iszgp"
+          ],
+          "color": "gray",
+          "line": "dashed",
+          "head": "normal",
+          "technology": "handleAttachRequest"
+        },
+        {
+          "id": "1fhznr9",
+          "parent": null,
+          "source": "project.dispatch",
+          "target": "project.library",
+          "label": "[...]",
+          "relations": [
+            "1wjjkwc",
+            "1cwpupo",
+            "13wwvat"
+          ],
+          "color": "gray",
+          "line": "dashed",
+          "head": "normal",
+          "technology": "handler map"
+        },
+        {
+          "id": "1spcl68",
+          "parent": null,
+          "source": "project.dispatch",
+          "target": "project.ingestion",
+          "label": "Dispatches URL/BibTeX/identifier operations",
+          "relations": [
+            "yxjybz"
+          ],
+          "color": "gray",
+          "line": "dashed",
+          "head": "normal",
+          "technology": "handler map"
+        },
+        {
+          "id": "1dx3n5k",
+          "parent": null,
+          "source": "project.host",
+          "target": "project.pdf",
+          "label": "Recovers interrupted held PDF at startup",
+          "relations": [
+            "nd02n5"
+          ],
+          "color": "gray",
+          "line": "dashed",
+          "head": "normal",
+          "technology": "eraseAbandonedPdf"
+        },
+        {
+          "id": "3gn382",
+          "parent": null,
+          "source": "project.ingestion",
+          "target": "project.pdf",
+          "label": "Recognizes PDF and adopts requested attachment",
+          "relations": [
+            "134qzip"
+          ],
+          "color": "gray",
+          "line": "dashed",
+          "head": "normal",
+          "technology": "withRecognizedPdf/adoptPdf"
+        },
+        {
+          "id": "j5ejyw",
+          "parent": null,
+          "source": "project.contract",
+          "target": "project.host",
+          "label": "Describes registered endpoint contract",
+          "relations": [
+            "y9bd5r"
+          ],
+          "color": "gray",
+          "line": "dashed",
+          "head": "normal",
+          "technology": "bundled openapi.yaml"
+        },
+        {
+          "id": "1t2jfbq",
+          "parent": null,
+          "source": "project.delivery",
+          "target": "project.host",
+          "label": "Bundles bootstrap and injected endpoint constants",
+          "relations": [
+            "8ntr0z"
+          ],
+          "color": "gray",
+          "line": "dashed",
+          "head": "normal",
+          "technology": "esbuild/XPI"
+        }
+      ],
+      "nodes": [
+        {
+          "id": "project.contract",
+          "parent": null,
+          "level": 0,
+          "children": [],
+          "inEdges": [],
+          "outEdges": [
+            "j5ejyw"
+          ],
+          "title": "OpenAPI contract and typed client",
+          "modelRef": "project.contract",
+          "shape": "rectangle",
+          "color": "primary",
+          "style": {
+            "opacity": 15,
+            "size": "md"
+          },
+          "description": {
+            "txt": "Maintains the canonical HTTP schema and a thin openapi-fetch client factory; generated TypeScript paths/components support compile-time client/item response typing."
+          },
+          "tags": [
+            "owned"
+          ],
+          "metadata": {
+            "sourcePaths": [
+              "openapi.yaml",
+              "src/client.ts"
+            ],
+            "ownership": "Repository-maintained implementation in inspected tree"
+          },
+          "links": [
+            {
+              "url": "https://github.com/dzackgarza/zotero-local-write-api/blob/a8a586b2f6d6bd972884b967fc83416cf265120b/openapi.yaml",
+              "title": "openapi.yaml"
+            },
+            {
+              "url": "https://github.com/dzackgarza/zotero-local-write-api/blob/a8a586b2f6d6bd972884b967fc83416cf265120b/src/client.ts",
+              "title": "src/client.ts"
+            }
+          ],
+          "technology": "OpenAPI; openapi-fetch",
+          "kind": "subsystem"
+        },
+        {
+          "id": "project.delivery",
+          "parent": null,
+          "level": 0,
+          "children": [],
+          "inEdges": [],
+          "outEdges": [
+            "1t2jfbq"
+          ],
+          "title": "XPI packaging and optional tunnel lifecycle",
+          "modelRef": "project.delivery",
+          "shape": "rectangle",
+          "color": "primary",
+          "style": {
+            "opacity": 15,
+            "size": "md"
+          },
+          "description": {
+            "txt": "Injects constants from config/VERSION into the bundled bootstrap, creates manifest/XPI/update metadata and reproducible ZIP timestamps; tunnel helper probes the live write endpoint before cloudflared starts through systemd."
+          },
+          "tags": [
+            "build"
+          ],
+          "metadata": {
+            "sourcePaths": [
+              "build.py",
+              "dev/cloudflared/require-write-token.sh",
+              "systemd/zotero-write-tunnel.service"
+            ],
+            "ownership": "Repository-maintained implementation in inspected tree"
+          },
+          "links": [
+            {
+              "url": "https://github.com/dzackgarza/zotero-local-write-api/blob/a8a586b2f6d6bd972884b967fc83416cf265120b/build.py",
+              "title": "build.py"
+            },
+            {
+              "url": "https://github.com/dzackgarza/zotero-local-write-api/blob/a8a586b2f6d6bd972884b967fc83416cf265120b/dev/cloudflared/require-write-token.sh",
+              "title": "dev/cloudflared/require-write-token.sh"
+            },
+            {
+              "url": "https://github.com/dzackgarza/zotero-local-write-api/blob/a8a586b2f6d6bd972884b967fc83416cf265120b/systemd/zotero-write-tunnel.service",
+              "title": "systemd/zotero-write-tunnel.service"
+            }
+          ],
+          "technology": "Python/esbuild/XPI; cloudflared/systemd",
+          "kind": "subsystem"
+        },
+        {
+          "id": "project.host",
+          "parent": null,
+          "level": 0,
+          "children": [],
+          "inEdges": [
+            "j5ejyw",
+            "1t2jfbq"
+          ],
+          "outEdges": [
+            "5no0yj",
+            "12rrm9m",
+            "1q1tiz9",
+            "1dx3n5k"
+          ],
+          "title": "Add-on lifecycle and endpoint registry",
+          "modelRef": "project.host",
+          "shape": "rectangle",
+          "color": "primary",
+          "style": {
+            "opacity": 15,
+            "size": "md"
+          },
+          "description": {
+            "txt": "Registers/removes endpoint constructors in Zotero.Server.Endpoints, starts translator initialization, recovers abandoned recognition state, exposes version/capability readiness and serves the bundled OpenAPI document."
+          },
+          "tags": [
+            "owned"
+          ],
+          "metadata": {
+            "sourcePaths": "src/bootstrap.ts",
+            "entrypoints": [
+              "startup",
+              "shutdown",
+              "install",
+              "uninstall"
+            ],
+            "ownership": "Repository-maintained implementation in inspected tree"
+          },
+          "links": [
+            {
+              "url": "https://github.com/dzackgarza/zotero-local-write-api/blob/a8a586b2f6d6bd972884b967fc83416cf265120b/src/bootstrap.ts",
+              "title": "src/bootstrap.ts"
+            }
+          ],
+          "technology": "Zotero add-on lifecycle",
+          "kind": "application"
+        },
+        {
+          "id": "project.request",
+          "parent": null,
+          "level": 0,
+          "children": [],
+          "inEdges": [
+            "5no0yj"
+          ],
+          "outEdges": [],
+          "title": "Request authorization and response contracts",
+          "modelRef": "project.request",
+          "shape": "rectangle",
+          "color": "primary",
+          "style": {
+            "opacity": 15,
+            "size": "md"
+          },
+          "description": {
+            "txt": "Checks bearer/publication preferences for each write/attach request, validates request object/scalar/list fields and renders success/error/status envelopes. Public OpenAPI and version endpoints are separate from the protected mutation surface."
+          },
+          "tags": [
+            "owned"
+          ],
+          "metadata": {
+            "sourcePaths": [
+              "src/auth.ts",
+              "src/request-fields.ts",
+              "src/responses.ts"
+            ],
+            "state": "Bearer token and publicBaseURL live in Zotero preferences; they are read per request.",
+            "ownership": "Repository-maintained implementation in inspected tree"
+          },
+          "links": [
+            {
+              "url": "https://github.com/dzackgarza/zotero-local-write-api/blob/a8a586b2f6d6bd972884b967fc83416cf265120b/src/auth.ts",
+              "title": "src/auth.ts"
+            },
+            {
+              "url": "https://github.com/dzackgarza/zotero-local-write-api/blob/a8a586b2f6d6bd972884b967fc83416cf265120b/src/request-fields.ts",
+              "title": "src/request-fields.ts"
+            },
+            {
+              "url": "https://github.com/dzackgarza/zotero-local-write-api/blob/a8a586b2f6d6bd972884b967fc83416cf265120b/src/responses.ts",
+              "title": "src/responses.ts"
+            }
+          ],
+          "technology": "Zotero.Prefs; JSON",
+          "kind": "subsystem"
+        },
+        {
+          "id": "project.dispatch",
+          "parent": null,
+          "level": 0,
+          "children": [],
+          "inEdges": [
+            "12rrm9m"
+          ],
+          "outEdges": [
+            "1fhznr9",
+            "1spcl68"
+          ],
+          "title": "Write operation dispatch and privileged controls",
+          "modelRef": "project.dispatch",
+          "shape": "rectangle",
+          "color": "primary",
+          "style": {
+            "opacity": 15,
+            "size": "md"
+          },
+          "description": {
+            "txt": "Validates operation names, dispatches the handler table, translates ApiError/source-identification errors to endpoint results, invokes foreground sync and evaluates run_javascript through an AsyncFunction with Zotero in scope."
+          },
+          "tags": [
+            "owned"
+          ],
+          "metadata": {
+            "sourcePaths": "src/write.ts",
+            "entrypoints": [
+              "handleWriteRequest",
+              "runWrite",
+              "handleSync",
+              "handleRunJavascript"
+            ],
+            "ownership": "Repository-maintained implementation in inspected tree"
+          },
+          "links": [
+            {
+              "url": "https://github.com/dzackgarza/zotero-local-write-api/blob/a8a586b2f6d6bd972884b967fc83416cf265120b/src/write.ts",
+              "title": "src/write.ts"
+            }
+          ],
+          "technology": "TypeScript dispatch; privileged JavaScript",
+          "kind": "subsystem"
+        },
+        {
+          "id": "project.library",
+          "parent": null,
+          "level": 0,
+          "children": [],
+          "inEdges": [
+            "1q1tiz9",
+            "1fhznr9"
+          ],
+          "outEdges": [],
+          "title": "Library operations and Zotero adaptation",
+          "modelRef": "project.library",
+          "shape": "rectangle",
+          "color": "primary",
+          "style": {
+            "opacity": 15,
+            "size": "md"
+          },
+          "description": {
+            "txt": "Implements item, tag, collection and attachment workflows through Zotero APIs, with user-library lookups and explicit type/field adapters."
+          },
+          "tags": [
+            "owned"
+          ],
+          "metadata": {
+            "sourcePaths": [
+              "src/library.ts",
+              "src/zotero-api.ts"
+            ],
+            "ownership": "Repository-maintained implementation in inspected tree"
+          },
+          "links": [
+            {
+              "url": "https://github.com/dzackgarza/zotero-local-write-api/blob/a8a586b2f6d6bd972884b967fc83416cf265120b/src/library.ts",
+              "title": "src/library.ts"
+            },
+            {
+              "url": "https://github.com/dzackgarza/zotero-local-write-api/blob/a8a586b2f6d6bd972884b967fc83416cf265120b/src/zotero-api.ts",
+              "title": "src/zotero-api.ts"
+            }
+          ],
+          "technology": "Zotero API",
+          "kind": "library"
+        },
+        {
+          "id": "project.ingestion",
+          "parent": null,
+          "level": 0,
+          "children": [],
+          "inEdges": [
+            "1spcl68"
+          ],
+          "outEdges": [
+            "3gn382"
+          ],
+          "title": "Bibliographic import and source resolution",
+          "modelRef": "project.ingestion",
+          "shape": "rectangle",
+          "color": "primary",
+          "style": {
+            "opacity": 15,
+            "size": "md"
+          },
+          "description": {
+            "txt": "Coordinates source identification, duplicate detection and persistence, with resolve_url returning CSL-JSON without saving a final bibliographic item."
+          },
+          "tags": [
+            "owned"
+          ],
+          "metadata": {
+            "sourcePaths": [
+              "src/import-from-url.ts",
+              "src/resolve-url.ts"
+            ],
+            "ownership": "Repository-maintained implementation in inspected tree"
+          },
+          "links": [
+            {
+              "url": "https://github.com/dzackgarza/zotero-local-write-api/blob/a8a586b2f6d6bd972884b967fc83416cf265120b/src/import-from-url.ts",
+              "title": "src/import-from-url.ts"
+            },
+            {
+              "url": "https://github.com/dzackgarza/zotero-local-write-api/blob/a8a586b2f6d6bd972884b967fc83416cf265120b/src/resolve-url.ts",
+              "title": "src/resolve-url.ts"
+            }
+          ],
+          "technology": "Zotero translators; HTTP; structured metadata",
+          "kind": "library",
+          "navigateTo": "importflow"
+        },
+        {
+          "id": "project.pdf",
+          "parent": null,
+          "level": 0,
+          "children": [],
+          "inEdges": [
+            "1dx3n5k",
+            "3gn382"
+          ],
+          "outEdges": [],
+          "title": "PDF recognition and storage lifecycle",
+          "modelRef": "project.pdf",
+          "shape": "rectangle",
+          "color": "primary",
+          "style": {
+            "opacity": 15,
+            "size": "md"
+          },
+          "description": {
+            "txt": "Serializes recognition, coordinates temporary stored PDF state with sync holds, and adopts or erases the attachment when source identification ends."
+          },
+          "tags": [
+            "owned"
+          ],
+          "metadata": {
+            "sourcePaths": "src/pdf-recognition.ts",
+            "ownership": "Repository-maintained implementation in inspected tree"
+          },
+          "links": [
+            {
+              "url": "https://github.com/dzackgarza/zotero-local-write-api/blob/a8a586b2f6d6bd972884b967fc83416cf265120b/src/pdf-recognition.ts",
+              "title": "src/pdf-recognition.ts"
+            }
+          ],
+          "technology": "async-mutex; Zotero storage/sync",
+          "kind": "library",
+          "navigateTo": "pdfflow"
+        },
+        {
+          "id": "project.engineering",
+          "parent": null,
+          "level": 0,
+          "children": [],
+          "inEdges": [],
+          "outEdges": [],
+          "title": "Contract, unit and live verification tooling",
+          "modelRef": "project.engineering",
+          "shape": "rectangle",
+          "color": "primary",
+          "style": {
+            "opacity": 15,
+            "size": "md"
+          },
+          "description": {
+            "txt": "Declares dependencies/typechecks/OpenAPI generation and drift checks; supplies unit/runtime-contract/build artifact tests and explicitly invoked live Zotero/example consumers, plus CI and development scripts."
+          },
+          "tags": [
+            "test",
+            "build"
+          ],
+          "metadata": {
+            "sourcePaths": [
+              "package.json",
+              "tests/openapi-contract.test.ts",
+              "examples/live_smoke.py"
+            ],
+            "ownership": "Repository-maintained implementation in inspected tree"
+          },
+          "links": [
+            {
+              "url": "https://github.com/dzackgarza/zotero-local-write-api/blob/a8a586b2f6d6bd972884b967fc83416cf265120b/package.json",
+              "title": "package.json"
+            },
+            {
+              "url": "https://github.com/dzackgarza/zotero-local-write-api/blob/a8a586b2f6d6bd972884b967fc83416cf265120b/tests/openapi-contract.test.ts",
+              "title": "tests/openapi-contract.test.ts"
+            },
+            {
+              "url": "https://github.com/dzackgarza/zotero-local-write-api/blob/a8a586b2f6d6bd972884b967fc83416cf265120b/examples/live_smoke.py",
+              "title": "examples/live_smoke.py"
+            }
+          ],
+          "technology": "Bun tests; Python; OpenAPI tooling",
+          "kind": "subsystem"
+        }
+      ],
+      "hash": "BytC2F2AD0PzJmQMVQQBZ8va3_tCX9ki1EdjVDIASEg"
+    },
+    "writeflow": {
+      "_type": "element",
+      "tags": null,
+      "links": null,
+      "_stage": "computed",
+      "sourcePath": "model.c4",
+      "description": null,
+      "title": "Endpoint authorization and mutation adapters",
+      "id": "writeflow",
+      "autoLayout": {
+        "direction": "TB"
+      },
+      "edges": [
+        {
+          "id": "5no0yj",
+          "parent": "project",
+          "source": "project.host",
+          "target": "project.request",
+          "label": "Checks each write/attach request",
+          "relations": [
+            "381ch8"
+          ],
+          "color": "gray",
+          "line": "dashed",
+          "head": "normal",
+          "technology": "bearerAuthFailure"
+        },
+        {
+          "id": "12rrm9m",
+          "parent": "project",
+          "source": "project.host",
+          "target": "project.dispatch",
+          "label": "Forwards authorized write body",
+          "relations": [
+            "mpib6q"
+          ],
+          "color": "gray",
+          "line": "dashed",
+          "head": "normal",
+          "technology": "handleWriteRequest"
+        },
+        {
+          "id": "c9jv71",
+          "parent": "project",
+          "source": "project.dispatch",
+          "target": "project.library.items",
+          "label": "Dispatches item/note/lookup operations",
+          "relations": [
+            "1wjjkwc"
+          ],
+          "color": "gray",
+          "line": "dashed",
+          "head": "normal",
+          "technology": "handler map"
+        },
+        {
+          "id": "3kubb0",
+          "parent": "project",
+          "source": "project.dispatch",
+          "target": "project.library.taxonomy",
+          "label": "Dispatches tag/collection operations",
+          "relations": [
+            "1cwpupo"
+          ],
+          "color": "gray",
+          "line": "dashed",
+          "head": "normal",
+          "technology": "handler map"
+        },
+        {
+          "id": "3xwj9y",
+          "parent": "project",
+          "source": "project.dispatch",
+          "target": "project.library.copymerge",
+          "label": "Dispatches copy/merge operations",
+          "relations": [
+            "13wwvat"
+          ],
+          "color": "gray",
+          "line": "dashed",
+          "head": "normal",
+          "technology": "handler map"
+        },
+        {
+          "id": "1lt2w28",
+          "parent": "project",
+          "source": "project.host",
+          "target": "project.library.attach",
+          "label": "Forwards authorized attachment body",
+          "relations": [
+            "3iszgp"
+          ],
+          "color": "gray",
+          "line": "dashed",
+          "head": "normal",
+          "technology": "handleAttachRequest"
+        },
+        {
+          "id": "1wkfrkr",
+          "parent": "project.library",
+          "source": "project.library.items",
+          "target": "project.library.adapter",
+          "label": "Resolves user items/collections and citation keys",
+          "relations": [
+            "16wxxlq"
+          ],
+          "color": "gray",
+          "line": "dashed",
+          "head": "normal",
+          "technology": "library helpers"
+        },
+        {
+          "id": "u2jkbk",
+          "parent": "project.library",
+          "source": "project.library.copymerge",
+          "target": "project.library.adapter",
+          "label": "Clones storage files and children",
+          "relations": [
+            "17w9eg7"
+          ],
+          "color": "gray",
+          "line": "dashed",
+          "head": "normal",
+          "technology": "cloneChildAttachmentToParent"
+        },
+        {
+          "id": "k6vlcm",
+          "parent": "project.library",
+          "source": "project.library.attach",
+          "target": "project.library.adapter",
+          "label": "Resolves parent/selected collection",
+          "relations": [
+            "1l22ez6"
+          ],
+          "color": "gray",
+          "line": "dashed",
+          "head": "normal",
+          "technology": "library helpers"
+        },
+        {
+          "id": "16fi55k",
+          "parent": null,
+          "source": "project.dispatch",
+          "target": "zotero",
+          "label": "Runs foreground sync or privileged JavaScript",
+          "relations": [
+            "1bcwwd4"
+          ],
+          "color": "gray",
+          "line": "dashed",
+          "head": "normal",
+          "technology": "Runner.sync/AsyncFunction"
+        },
+        {
+          "id": "y5dmtq",
+          "parent": null,
+          "source": "project.library.taxonomy",
+          "target": "zotero",
+          "label": "Mutates tags and collection hierarchy",
+          "relations": [
+            "g6r9za"
+          ],
+          "color": "gray",
+          "line": "dashed",
+          "head": "normal",
+          "technology": "Zotero APIs"
+        },
+        {
+          "id": "1qvc1pu",
+          "parent": null,
+          "source": "project.library.attach",
+          "target": "zotero",
+          "label": "Imports staged files into managed storage",
+          "relations": [
+            "1bw2j9s"
+          ],
+          "color": "gray",
+          "line": "dashed",
+          "head": "normal",
+          "technology": "Attachments.importFromFile"
+        },
+        {
+          "id": "1h2prla",
+          "parent": null,
+          "source": "project.library.adapter",
+          "target": "zotero",
+          "label": "Resolves and persists library entities",
+          "relations": [
+            "a1q0g7"
+          ],
+          "color": "gray",
+          "line": "dashed",
+          "head": "normal",
+          "technology": "Zotero APIs"
+        },
+        {
+          "id": "1bj6o8",
+          "parent": null,
+          "source": "zotero",
+          "target": "project.host",
+          "label": "Calls add-on lifecycle and registered endpoint constructors",
+          "relations": [
+            "fxhtr2"
+          ],
+          "color": "gray",
+          "line": "dashed",
+          "head": "normal",
+          "technology": "Zotero lifecycle/Server.Endpoints"
+        }
+      ],
+      "nodes": [
+        {
+          "id": "project",
+          "parent": null,
+          "level": 0,
+          "children": [
+            "project.host",
+            "project.request",
+            "project.dispatch",
+            "project.library"
+          ],
+          "inEdges": [
+            "1bj6o8"
+          ],
+          "outEdges": [
+            "16fi55k",
+            "y5dmtq",
+            "1qvc1pu",
+            "1h2prla"
+          ],
+          "title": "Zotero Local Write API",
+          "modelRef": "project",
+          "shape": "rectangle",
+          "color": "primary",
+          "style": {
+            "opacity": 15,
+            "size": "md"
+          },
+          "description": {
+            "txt": "A privileged Zotero add-on that registers write, attachment, version and OpenAPI endpoints on Zotero's existing local HTTP server. It adapts structured requests into Zotero item/tag/collection operations, attachment storage, bibliographic import/resolution, PDF recognition and synchronization."
+          },
+          "tags": [
+            "owned"
+          ],
+          "metadata": {
+            "sourcePaths": [
+              "src/bootstrap.ts",
+              "src/write.ts",
+              "config.yml"
+            ],
+            "ownership": "Repository-owned add-on and adapters. Zotero owns the HTTP host, library database, item/collection/attachment/translation APIs and synchronization engine. src/pdf-recognizer.ts explicitly ports recognition logic from zotero/zotero commit 85bff00a3cf438a7d2290aa39a35b7ee49d92ecc; that inherited implementation is identified separately. Generated OpenAPI types are distinct from authored request handling.",
+            "sourceRevision": "a8a586b2f6d6bd972884b967fc83416cf265120b"
+          },
+          "links": [
+            {
+              "url": "https://github.com/dzackgarza/zotero-local-write-api/blob/a8a586b2f6d6bd972884b967fc83416cf265120b/src/bootstrap.ts",
+              "title": "src/bootstrap.ts"
+            },
+            {
+              "url": "https://github.com/dzackgarza/zotero-local-write-api/blob/a8a586b2f6d6bd972884b967fc83416cf265120b/src/write.ts",
+              "title": "src/write.ts"
+            },
+            {
+              "url": "https://github.com/dzackgarza/zotero-local-write-api/blob/a8a586b2f6d6bd972884b967fc83416cf265120b/config.yml",
+              "title": "config.yml"
+            }
+          ],
+          "technology": "TypeScript; Zotero privileged APIs; Python packaging; OpenAPI",
+          "kind": "repository",
+          "depth": 2,
+          "navigateTo": "subsystems"
+        },
+        {
+          "id": "project.host",
+          "parent": "project",
+          "level": 1,
+          "children": [],
+          "inEdges": [
+            "1bj6o8"
+          ],
+          "outEdges": [
+            "5no0yj",
+            "12rrm9m",
+            "1lt2w28"
+          ],
+          "title": "Add-on lifecycle and endpoint registry",
+          "modelRef": "project.host",
+          "shape": "rectangle",
+          "color": "primary",
+          "style": {
+            "opacity": 15,
+            "size": "md"
+          },
+          "description": {
+            "txt": "Registers/removes endpoint constructors in Zotero.Server.Endpoints, starts translator initialization, recovers abandoned recognition state, exposes version/capability readiness and serves the bundled OpenAPI document."
+          },
+          "tags": [
+            "owned"
+          ],
+          "metadata": {
+            "sourcePaths": "src/bootstrap.ts",
+            "entrypoints": [
+              "startup",
+              "shutdown",
+              "install",
+              "uninstall"
+            ],
+            "ownership": "Repository-maintained implementation in inspected tree"
+          },
+          "links": [
+            {
+              "url": "https://github.com/dzackgarza/zotero-local-write-api/blob/a8a586b2f6d6bd972884b967fc83416cf265120b/src/bootstrap.ts",
+              "title": "src/bootstrap.ts"
+            }
+          ],
+          "technology": "Zotero add-on lifecycle",
+          "kind": "application"
+        },
+        {
+          "id": "project.request",
+          "parent": "project",
+          "level": 1,
+          "children": [],
+          "inEdges": [
+            "5no0yj"
+          ],
+          "outEdges": [],
+          "title": "Request authorization and response contracts",
+          "modelRef": "project.request",
+          "shape": "rectangle",
+          "color": "primary",
+          "style": {
+            "opacity": 15,
+            "size": "md"
+          },
+          "description": {
+            "txt": "Checks bearer/publication preferences for each write/attach request, validates request object/scalar/list fields and renders success/error/status envelopes. Public OpenAPI and version endpoints are separate from the protected mutation surface."
+          },
+          "tags": [
+            "owned"
+          ],
+          "metadata": {
+            "sourcePaths": [
+              "src/auth.ts",
+              "src/request-fields.ts",
+              "src/responses.ts"
+            ],
+            "state": "Bearer token and publicBaseURL live in Zotero preferences; they are read per request.",
+            "ownership": "Repository-maintained implementation in inspected tree"
+          },
+          "links": [
+            {
+              "url": "https://github.com/dzackgarza/zotero-local-write-api/blob/a8a586b2f6d6bd972884b967fc83416cf265120b/src/auth.ts",
+              "title": "src/auth.ts"
+            },
+            {
+              "url": "https://github.com/dzackgarza/zotero-local-write-api/blob/a8a586b2f6d6bd972884b967fc83416cf265120b/src/request-fields.ts",
+              "title": "src/request-fields.ts"
+            },
+            {
+              "url": "https://github.com/dzackgarza/zotero-local-write-api/blob/a8a586b2f6d6bd972884b967fc83416cf265120b/src/responses.ts",
+              "title": "src/responses.ts"
+            }
+          ],
+          "technology": "Zotero.Prefs; JSON",
+          "kind": "subsystem"
+        },
+        {
+          "id": "project.dispatch",
+          "parent": "project",
+          "level": 1,
+          "children": [],
+          "inEdges": [
+            "12rrm9m"
+          ],
+          "outEdges": [
+            "c9jv71",
+            "3kubb0",
+            "3xwj9y",
+            "16fi55k"
+          ],
+          "title": "Write operation dispatch and privileged controls",
+          "modelRef": "project.dispatch",
+          "shape": "rectangle",
+          "color": "primary",
+          "style": {
+            "opacity": 15,
+            "size": "md"
+          },
+          "description": {
+            "txt": "Validates operation names, dispatches the handler table, translates ApiError/source-identification errors to endpoint results, invokes foreground sync and evaluates run_javascript through an AsyncFunction with Zotero in scope."
+          },
+          "tags": [
+            "owned"
+          ],
+          "metadata": {
+            "sourcePaths": "src/write.ts",
+            "entrypoints": [
+              "handleWriteRequest",
+              "runWrite",
+              "handleSync",
+              "handleRunJavascript"
+            ],
+            "ownership": "Repository-maintained implementation in inspected tree"
+          },
+          "links": [
+            {
+              "url": "https://github.com/dzackgarza/zotero-local-write-api/blob/a8a586b2f6d6bd972884b967fc83416cf265120b/src/write.ts",
+              "title": "src/write.ts"
+            }
+          ],
+          "technology": "TypeScript dispatch; privileged JavaScript",
+          "kind": "subsystem"
+        },
+        {
+          "id": "project.library",
+          "parent": "project",
+          "level": 1,
+          "children": [
+            "project.library.items",
+            "project.library.taxonomy",
+            "project.library.copymerge",
+            "project.library.attach",
+            "project.library.adapter"
+          ],
+          "inEdges": [
+            "c9jv71",
+            "3kubb0",
+            "3xwj9y",
+            "1lt2w28"
+          ],
+          "outEdges": [
+            "y5dmtq",
+            "1qvc1pu",
+            "1h2prla"
+          ],
+          "title": "Library operations and Zotero adaptation",
+          "modelRef": "project.library",
+          "shape": "rectangle",
+          "color": "primary",
+          "style": {
+            "opacity": 15,
+            "size": "md"
+          },
+          "description": {
+            "txt": "Implements item, tag, collection and attachment workflows through Zotero APIs, with user-library lookups and explicit type/field adapters."
+          },
+          "tags": [
+            "owned"
+          ],
+          "metadata": {
+            "sourcePaths": [
+              "src/library.ts",
+              "src/zotero-api.ts"
+            ],
+            "ownership": "Repository-maintained implementation in inspected tree"
+          },
+          "links": [
+            {
+              "url": "https://github.com/dzackgarza/zotero-local-write-api/blob/a8a586b2f6d6bd972884b967fc83416cf265120b/src/library.ts",
+              "title": "src/library.ts"
+            },
+            {
+              "url": "https://github.com/dzackgarza/zotero-local-write-api/blob/a8a586b2f6d6bd972884b967fc83416cf265120b/src/zotero-api.ts",
+              "title": "src/zotero-api.ts"
+            }
+          ],
+          "technology": "Zotero API",
+          "kind": "library",
+          "depth": 1
+        },
+        {
+          "id": "project.library.items",
+          "parent": "project.library",
+          "level": 2,
+          "children": [],
+          "inEdges": [
+            "c9jv71"
+          ],
+          "outEdges": [
+            "1wkfrkr"
+          ],
+          "title": "Item, note and attachment metadata operations",
+          "modelRef": "project.library.items",
+          "shape": "rectangle",
+          "color": "primary",
+          "style": {
+            "opacity": 15,
+            "size": "md"
+          },
+          "description": {
+            "txt": "Creates items, updates fields or full JSON, attaches/edits notes and linked URLs, trashes/restores items, relinks files, changes attachment titles, finds regular top-level items by title and returns children with linked-url/missing/on-disk file states."
+          },
+          "tags": [
+            "owned"
+          ],
+          "metadata": {
+            "sourcePaths": "src/items.ts",
+            "ownership": "Repository-maintained implementation in inspected tree"
+          },
+          "links": [
+            {
+              "url": "https://github.com/dzackgarza/zotero-local-write-api/blob/a8a586b2f6d6bd972884b967fc83416cf265120b/src/items.ts",
+              "title": "src/items.ts"
+            }
+          ],
+          "technology": "Zotero.Item/Search/Attachments",
+          "kind": "subsystem"
+        },
+        {
+          "id": "project.library.taxonomy",
+          "parent": "project.library",
+          "level": 2,
+          "children": [],
+          "inEdges": [
+            "3kubb0"
+          ],
+          "outEdges": [
+            "y5dmtq"
+          ],
+          "title": "Tags and collection hierarchy",
+          "modelRef": "project.library.taxonomy",
+          "shape": "rectangle",
+          "color": "primary",
+          "style": {
+            "opacity": 15,
+            "size": "md"
+          },
+          "description": {
+            "txt": "Sets/adds/removes item tags and collections, renames/merges/deletes tags, purges unused tags in a database transaction, and creates/renames/moves/trashes/merges collections while checking forbidden descendant merges."
+          },
+          "tags": [
+            "owned"
+          ],
+          "metadata": {
+            "sourcePaths": [
+              "src/tags.ts",
+              "src/collections.ts"
+            ],
+            "ownership": "Repository-maintained implementation in inspected tree"
+          },
+          "links": [
+            {
+              "url": "https://github.com/dzackgarza/zotero-local-write-api/blob/a8a586b2f6d6bd972884b967fc83416cf265120b/src/tags.ts",
+              "title": "src/tags.ts"
+            },
+            {
+              "url": "https://github.com/dzackgarza/zotero-local-write-api/blob/a8a586b2f6d6bd972884b967fc83416cf265120b/src/collections.ts",
+              "title": "src/collections.ts"
+            }
+          ],
+          "technology": "Zotero.Tags; Collection; DB transaction",
+          "kind": "subsystem"
+        },
+        {
+          "id": "project.library.copymerge",
+          "parent": "project.library",
+          "level": 2,
+          "children": [],
+          "inEdges": [
+            "3xwj9y"
+          ],
+          "outEdges": [
+            "u2jkbk"
+          ],
+          "title": "Item copying and merging",
+          "modelRef": "project.library.copymerge",
+          "shape": "rectangle",
+          "color": "primary",
+          "style": {
+            "opacity": 15,
+            "size": "md"
+          },
+          "description": {
+            "txt": "Clones items with notes/attachments and storage files; merges tags/relations and reparents children into a selected target before trashing the source. Reports actual copied/transferred counts."
+          },
+          "tags": [
+            "owned"
+          ],
+          "metadata": {
+            "sourcePaths": "src/item-copy-merge.ts",
+            "ownership": "Repository-maintained implementation in inspected tree"
+          },
+          "links": [
+            {
+              "url": "https://github.com/dzackgarza/zotero-local-write-api/blob/a8a586b2f6d6bd972884b967fc83416cf265120b/src/item-copy-merge.ts",
+              "title": "src/item-copy-merge.ts"
+            }
+          ],
+          "technology": "Zotero clone/saveTx; storage directory copies",
+          "kind": "subsystem"
+        },
+        {
+          "id": "project.library.attach",
+          "parent": "project.library",
+          "level": 2,
+          "children": [],
+          "inEdges": [
+            "1lt2w28"
+          ],
+          "outEdges": [
+            "k6vlcm",
+            "1qvc1pu"
+          ],
+          "title": "Attachment import and staging",
+          "modelRef": "project.library.attach",
+          "shape": "rectangle",
+          "color": "primary",
+          "style": {
+            "opacity": 15,
+            "size": "md"
+          },
+          "description": {
+            "txt": "Selects child-item or standalone/selected-collection placement; accepts uploaded base64 bytes with sanitized filename or a path checked against configured allowed prefixes; copies/stages files in a unique temporary directory and imports them into Zotero storage."
+          },
+          "tags": [
+            "owned"
+          ],
+          "metadata": {
+            "sourcePaths": "src/attach.ts",
+            "state": "Temporary staging directory is removed in finally; imported attachments persist in Zotero-owned storage.",
+            "ownership": "Repository-maintained implementation in inspected tree"
+          },
+          "links": [
+            {
+              "url": "https://github.com/dzackgarza/zotero-local-write-api/blob/a8a586b2f6d6bd972884b967fc83416cf265120b/src/attach.ts",
+              "title": "src/attach.ts"
+            }
+          ],
+          "technology": "Zotero.Attachments; Mozilla file/stream APIs",
+          "kind": "subsystem"
+        },
+        {
+          "id": "project.library.adapter",
+          "parent": "project.library",
+          "level": 2,
+          "children": [],
+          "inEdges": [
+            "1wkfrkr",
+            "u2jkbk",
+            "k6vlcm"
+          ],
+          "outEdges": [
+            "1h2prla"
+          ],
+          "title": "User-library and host API bridge",
+          "modelRef": "project.library.adapter",
+          "shape": "rectangle",
+          "color": "primary",
+          "style": {
+            "opacity": 15,
+            "size": "md"
+          },
+          "description": {
+            "txt": "Resolves user-library items/collections, selected UI collection and collection IDs; obtains citation keys through Better BibTeX when installed; clones/copies stored attachment files; supplies typed wrappers for Zotero runtime APIs that external declarations under-model."
+          },
+          "tags": [
+            "owned"
+          ],
+          "metadata": {
+            "sourcePaths": [
+              "src/library.ts",
+              "src/zotero-api.ts"
+            ],
+            "ownership": "Repository-maintained implementation in inspected tree"
+          },
+          "links": [
+            {
+              "url": "https://github.com/dzackgarza/zotero-local-write-api/blob/a8a586b2f6d6bd972884b967fc83416cf265120b/src/library.ts",
+              "title": "src/library.ts"
+            },
+            {
+              "url": "https://github.com/dzackgarza/zotero-local-write-api/blob/a8a586b2f6d6bd972884b967fc83416cf265120b/src/zotero-api.ts",
+              "title": "src/zotero-api.ts"
+            }
+          ],
+          "technology": "Zotero items/collections/preferences; Better BibTeX",
+          "kind": "subsystem"
+        },
+        {
+          "id": "zotero",
+          "parent": null,
+          "level": 0,
+          "children": [],
+          "inEdges": [
+            "16fi55k",
+            "y5dmtq",
+            "1qvc1pu",
+            "1h2prla"
+          ],
+          "outEdges": [
+            "1bj6o8"
+          ],
+          "title": "Zotero host and library",
+          "modelRef": "zotero",
+          "shape": "rectangle",
+          "color": "primary",
+          "style": {
+            "opacity": 15,
+            "size": "md"
+          },
+          "description": {
+            "txt": "Owns local HTTP listening, privileged APIs, library database/storage, item/collection transactions, translators, PDF worker, preferences and synchronization engine."
+          },
+          "tags": [
+            "external"
+          ],
+          "metadata": {
+            "ownership": "External dependency; implementation is outside this repository"
+          },
+          "technology": "In-process privileged host APIs",
+          "kind": "externalService"
+        }
+      ],
+      "hash": "QpAdWhnlec82EvzK5BUJEaK12BjvlQZ5vEFadGjkyTc"
+    },
+    "importflow": {
+      "_type": "element",
+      "tags": null,
+      "links": null,
+      "viewOf": "project.ingestion",
+      "_stage": "computed",
+      "sourcePath": "model.c4",
+      "description": null,
+      "title": "Acquisition, identification and duplicate-aware filing",
+      "id": "importflow",
+      "autoLayout": {
+        "direction": "TB"
+      },
+      "edges": [
+        {
+          "id": "c02hmt",
+          "parent": null,
+          "source": "project.ingestion.workflow",
+          "target": "project.ingestion.fetch",
+          "label": "Acquires source with scoped temporary files",
+          "relations": [
+            "ttku2u"
+          ],
+          "color": "gray",
+          "line": "dashed",
+          "head": "normal",
+          "technology": "withSourceDirectory/fetchSource"
+        },
+        {
+          "id": "308w0j",
+          "parent": null,
+          "source": "project.ingestion.workflow",
+          "target": "project.ingestion.identification",
+          "label": "Identifies HTML or URL identifiers",
+          "relations": [
+            "1nimuer"
+          ],
+          "color": "gray",
+          "line": "dashed",
+          "head": "normal",
+          "technology": "identifyPage/identifyByIdentifier"
+        },
+        {
+          "id": "nhnf9q",
+          "parent": null,
+          "source": "project.ingestion.identification",
+          "target": "project.ingestion.services",
+          "label": "Uses external candidates after page methods miss",
+          "relations": [
+            "1wdm3u1"
+          ],
+          "color": "gray",
+          "line": "dashed",
+          "head": "normal",
+          "technology": "EXTERNAL_SERVICES/identifyByService"
+        },
+        {
+          "id": "y1k6tq",
+          "parent": null,
+          "source": "project.ingestion.services",
+          "target": "project.ingestion.identification",
+          "label": "Resolves one matched identifier",
+          "relations": [
+            "pmfdd6"
+          ],
+          "color": "gray",
+          "line": "dashed",
+          "head": "normal",
+          "technology": "resolveIdentifier"
+        },
+        {
+          "id": "1yo0xtp",
+          "parent": null,
+          "source": "project.ingestion.workflow",
+          "target": "project.ingestion.duplicates",
+          "label": "Reuses existing work before save",
+          "relations": [
+            "18pqbmk"
+          ],
+          "color": "gray",
+          "line": "dashed",
+          "head": "normal",
+          "technology": "findExistingItem/fileExistingItem"
+        },
+        {
+          "id": "19rmvlj",
+          "parent": null,
+          "source": "project.ingestion.workflow",
+          "target": "project.pdf.lifecycle",
+          "label": "Recognizes PDF and adopts requested attachment",
+          "relations": [
+            "134qzip"
+          ],
+          "color": "gray",
+          "line": "dashed",
+          "head": "normal",
+          "technology": "withRecognizedPdf/adoptPdf"
+        },
+        {
+          "id": "1uvvq1r",
+          "parent": null,
+          "source": "project.ingestion.fetch",
+          "target": "bibliography",
+          "label": "Downloads pages/PDFs and service responses",
+          "relations": [
+            "1w0mvoa"
+          ],
+          "color": "gray",
+          "line": "dashed",
+          "head": "normal",
+          "technology": "Zotero.HTTP"
+        },
+        {
+          "id": "hvykq5",
+          "parent": null,
+          "source": "project.ingestion.services",
+          "target": "bibliography",
+          "label": "Queries bounded metadata candidates",
+          "relations": [
+            "alo7nr"
+          ],
+          "color": "gray",
+          "line": "dashed",
+          "head": "normal",
+          "technology": "HTTP JSON/XML"
+        }
+      ],
+      "nodes": [
+        {
+          "id": "project.ingestion.workflow",
+          "parent": null,
+          "level": 0,
+          "children": [],
+          "inEdges": [],
+          "outEdges": [
+            "c02hmt",
+            "308w0j",
+            "1yo0xtp",
+            "19rmvlj"
+          ],
+          "title": "Import, resolve and fallback orchestration",
+          "modelRef": "project.ingestion.workflow",
+          "shape": "rectangle",
+          "color": "primary",
+          "style": {
+            "opacity": 15,
+            "size": "md"
+          },
+          "description": {
+            "txt": "Fetches HTML/PDF sources, records identification attempts, saves identified work or validated caller fallback metadata, files existing items into collections and reports attachment failures. BibTeX/identifier imports share fileWork and ItemSaver behavior; resolve_url maps identified JSON to CSL."
+          },
+          "tags": [
+            "owned"
+          ],
+          "metadata": {
+            "sourcePaths": [
+              "src/import-from-url.ts",
+              "src/identifier-import.ts",
+              "src/resolve-url.ts"
+            ],
+            "entrypoints": [
+              "handleImportFromUrl",
+              "handleImportBibTeX",
+              "handleImportByIdentifier",
+              "handleResolveUrl",
+              "fileWork"
+            ],
+            "ownership": "Repository-maintained implementation in inspected tree"
+          },
+          "links": [
+            {
+              "url": "https://github.com/dzackgarza/zotero-local-write-api/blob/a8a586b2f6d6bd972884b967fc83416cf265120b/src/import-from-url.ts",
+              "title": "src/import-from-url.ts"
+            },
+            {
+              "url": "https://github.com/dzackgarza/zotero-local-write-api/blob/a8a586b2f6d6bd972884b967fc83416cf265120b/src/identifier-import.ts",
+              "title": "src/identifier-import.ts"
+            },
+            {
+              "url": "https://github.com/dzackgarza/zotero-local-write-api/blob/a8a586b2f6d6bd972884b967fc83416cf265120b/src/resolve-url.ts",
+              "title": "src/resolve-url.ts"
+            }
+          ],
+          "technology": "Zotero ItemSaver/Translate; CSL JSON",
+          "kind": "subsystem"
+        },
+        {
+          "id": "project.ingestion.fetch",
+          "parent": null,
+          "level": 0,
+          "children": [],
+          "inEdges": [
+            "c02hmt"
+          ],
+          "outEdges": [
+            "1uvvq1r"
+          ],
+          "title": "HTTP source acquisition and temporary lifetime",
+          "modelRef": "project.ingestion.fetch",
+          "shape": "rectangle",
+          "color": "primary",
+          "style": {
+            "opacity": 15,
+            "size": "md"
+          },
+          "description": {
+            "txt": "Requires HTTP(S), downloads through Zotero.HTTP into a unique source directory, distinguishes HTML/PDF, follows bounded HTML meta refreshes, parses HTML with Zotero utilities and removes downloaded temporary files when the caller finishes. Separates service failures from unexpected internal errors."
+          },
+          "tags": [
+            "owned"
+          ],
+          "metadata": {
+            "sourcePaths": "src/source-fetch.ts",
+            "entrypoints": [
+              "withSourceDirectory",
+              "fetchSource",
+              "requestService",
+              "requestJSON"
+            ],
+            "ownership": "Repository-maintained implementation in inspected tree"
+          },
+          "links": [
+            {
+              "url": "https://github.com/dzackgarza/zotero-local-write-api/blob/a8a586b2f6d6bd972884b967fc83416cf265120b/src/source-fetch.ts",
+              "title": "src/source-fetch.ts"
+            }
+          ],
+          "technology": "Zotero.HTTP; IOUtils; Valibot",
+          "kind": "subsystem"
+        },
+        {
+          "id": "project.ingestion.identification",
+          "parent": null,
+          "level": 0,
+          "children": [],
+          "inEdges": [
+            "308w0j",
+            "y1k6tq"
+          ],
+          "outEdges": [
+            "nhnf9q"
+          ],
+          "title": "Translation and identifier method chain",
+          "modelRef": "project.ingestion.identification",
+          "shape": "rectangle",
+          "color": "primary",
+          "style": {
+            "opacity": 15,
+            "size": "md"
+          },
+          "description": {
+            "txt": "Tries detected site translators, embedded page metadata, identifiers in URLs/page metadata and linked published BibTeX, then title/author/year service searches. Translations used for identification run without saving library items; attempt records preserve each method outcome."
+          },
+          "tags": [
+            "owned"
+          ],
+          "metadata": {
+            "sourcePaths": [
+              "src/identify-page.ts",
+              "src/source-methods.ts"
+            ],
+            "entrypoints": [
+              "identifyPage",
+              "identifyByIdentifier",
+              "identifyByPublishedBibTeX"
+            ],
+            "ownership": "Repository-maintained implementation in inspected tree"
+          },
+          "links": [
+            {
+              "url": "https://github.com/dzackgarza/zotero-local-write-api/blob/a8a586b2f6d6bd972884b967fc83416cf265120b/src/identify-page.ts",
+              "title": "src/identify-page.ts"
+            },
+            {
+              "url": "https://github.com/dzackgarza/zotero-local-write-api/blob/a8a586b2f6d6bd972884b967fc83416cf265120b/src/source-methods.ts",
+              "title": "src/source-methods.ts"
+            }
+          ],
+          "technology": "Zotero.Translate.Web/Import/Search",
+          "kind": "subsystem"
+        },
+        {
+          "id": "project.ingestion.duplicates",
+          "parent": null,
+          "level": 0,
+          "children": [],
+          "inEdges": [
+            "1yo0xtp"
+          ],
+          "outEdges": [],
+          "title": "Existing-work matching",
+          "modelRef": "project.ingestion.duplicates",
+          "shape": "rectangle",
+          "color": "primary",
+          "style": {
+            "opacity": 15,
+            "size": "md"
+          },
+          "description": {
+            "txt": "Builds identity keys from translated metadata; searches the user-library database for DOI, ISBN, URL/title and compatible title/creator/year matches; returns an existing item or allows save, then adds requested collections to reused items."
+          },
+          "tags": [
+            "owned"
+          ],
+          "metadata": {
+            "sourcePaths": "src/duplicates.ts",
+            "entrypoints": [
+              "findExistingItem",
+              "fileExistingItem"
+            ],
+            "ownership": "Repository-maintained implementation in inspected tree"
+          },
+          "links": [
+            {
+              "url": "https://github.com/dzackgarza/zotero-local-write-api/blob/a8a586b2f6d6bd972884b967fc83416cf265120b/src/duplicates.ts",
+              "title": "src/duplicates.ts"
+            }
+          ],
+          "technology": "Zotero DB/search; normalized identity fields",
+          "kind": "subsystem"
+        },
+        {
+          "id": "project.pdf.lifecycle",
+          "parent": null,
+          "level": 0,
+          "children": [],
+          "inEdges": [
+            "19rmvlj"
+          ],
+          "outEdges": [],
+          "title": "Temporary attachment, sync hold and recovery",
+          "modelRef": "project.pdf.lifecycle",
+          "shape": "rectangle",
+          "color": "primary",
+          "style": {
+            "opacity": 15,
+            "size": "md"
+          },
+          "description": {
+            "txt": "Uses a mutex, waits for current sync to finish and holds future sync while a PDF is temporarily stored/recognized. Persists the held attachment key for startup cleanup, adopts/renames successful attachments when requested, erases remaining standalone attachments and resumes sync in finally."
+          },
+          "tags": [
+            "owned"
+          ],
+          "metadata": {
+            "sourcePaths": "src/pdf-recognition.ts",
+            "entrypoints": [
+              "withRecognizedPdf",
+              "eraseAbandonedPdf",
+              "heldFromSync",
+              "adoptPdf",
+              "storePdf"
+            ],
+            "state": "Held-PDF preference records interrupted work; final attachment storage belongs to Zotero.",
+            "ownership": "Repository-maintained implementation in inspected tree"
+          },
+          "links": [
+            {
+              "url": "https://github.com/dzackgarza/zotero-local-write-api/blob/a8a586b2f6d6bd972884b967fc83416cf265120b/src/pdf-recognition.ts",
+              "title": "src/pdf-recognition.ts"
+            }
+          ],
+          "technology": "Mutex; Zotero.Sync.Runner; preferences",
+          "kind": "subsystem"
+        },
+        {
+          "id": "project.ingestion.services",
+          "parent": null,
+          "level": 0,
+          "children": [],
+          "inEdges": [
+            "nhnf9q"
+          ],
+          "outEdges": [
+            "y1k6tq",
+            "hvykq5"
+          ],
+          "title": "Metadata-service candidates",
+          "modelRef": "project.ingestion.services",
+          "shape": "rectangle",
+          "color": "primary",
+          "style": {
+            "opacity": 15,
+            "size": "md"
+          },
+          "description": {
+            "txt": "Queries Crossref, zbMATH Open, arXiv and Open Library with a bounded candidate count; validates service-specific JSON/XML, compares normalized title/author/year, rejects ambiguity and resolves a single matching identifier through Zotero translators."
+          },
+          "tags": [
+            "owned"
+          ],
+          "metadata": {
+            "sourcePaths": "src/metadata-services.ts",
+            "entrypoints": [
+              "EXTERNAL_SERVICES",
+              "identifyByService"
+            ],
+            "ownership": "Repository-maintained implementation in inspected tree"
+          },
+          "links": [
+            {
+              "url": "https://github.com/dzackgarza/zotero-local-write-api/blob/a8a586b2f6d6bd972884b967fc83416cf265120b/src/metadata-services.ts",
+              "title": "src/metadata-services.ts"
+            }
+          ],
+          "technology": "HTTP; Valibot; Atom XML",
+          "kind": "subsystem"
+        },
+        {
+          "id": "bibliography",
+          "parent": null,
+          "level": 0,
+          "children": [],
+          "inEdges": [
+            "1uvvq1r",
+            "hvykq5"
+          ],
+          "outEdges": [],
+          "title": "Bibliographic sites and metadata services",
+          "modelRef": "bibliography",
+          "shape": "rectangle",
+          "color": "primary",
+          "style": {
+            "opacity": 15,
+            "size": "md"
+          },
+          "description": {
+            "txt": "Provides fetched pages/PDFs and Crossref, zbMATH, arXiv, Open Library and translator-specific records."
+          },
+          "tags": [
+            "external"
+          ],
+          "metadata": {
+            "ownership": "External dependency; implementation is outside this repository"
+          },
+          "technology": "HTTP/HTTPS via Zotero",
+          "kind": "externalService"
+        }
+      ],
+      "hash": "xZRwNVsHQ74oU91nffsUyWFwn4P1XBVHdyJVG7t84qE"
+    },
+    "pdfflow": {
+      "_type": "element",
+      "tags": null,
+      "links": null,
+      "viewOf": "project.pdf",
+      "_stage": "computed",
+      "sourcePath": "model.c4",
+      "description": null,
+      "title": "Recognition storage and synchronization lifetime",
+      "id": "pdfflow",
+      "autoLayout": {
+        "direction": "TB"
+      },
+      "edges": [
+        {
+          "id": "4iddz4",
+          "parent": null,
+          "source": "project.host",
+          "target": "project.pdf.lifecycle",
+          "label": "Recovers interrupted held PDF at startup",
+          "relations": [
+            "nd02n5"
+          ],
+          "color": "gray",
+          "line": "dashed",
+          "head": "normal",
+          "technology": "eraseAbandonedPdf"
+        },
+        {
+          "id": "19rmvlj",
+          "parent": null,
+          "source": "project.ingestion.workflow",
+          "target": "project.pdf.lifecycle",
+          "label": "Recognizes PDF and adopts requested attachment",
+          "relations": [
+            "134qzip"
+          ],
+          "color": "gray",
+          "line": "dashed",
+          "head": "normal",
+          "technology": "withRecognizedPdf/adoptPdf"
+        },
+        {
+          "id": "1qogtmy",
+          "parent": null,
+          "source": "project.pdf.lifecycle",
+          "target": "project.pdf.recognizer",
+          "label": "Recognizes temporarily stored attachment",
+          "relations": [
+            "1meaxdt"
+          ],
+          "color": "gray",
+          "line": "dashed",
+          "head": "normal",
+          "technology": "recognizeAttachment"
+        },
+        {
+          "id": "1f580aq",
+          "parent": null,
+          "source": "project.pdf.lifecycle",
+          "target": "zotero",
+          "label": "Holds sync, stores/renames/erases attachment",
+          "relations": [
+            "hk3a0w"
+          ],
+          "color": "gray",
+          "line": "dashed",
+          "head": "normal",
+          "technology": "Zotero.Sync.Runner/Attachments/Item"
+        },
+        {
+          "id": "1bj6o8",
+          "parent": null,
+          "source": "zotero",
+          "target": "project.host",
+          "label": "Calls add-on lifecycle and registered endpoint constructors",
+          "relations": [
+            "fxhtr2"
+          ],
+          "color": "gray",
+          "line": "dashed",
+          "head": "normal",
+          "technology": "Zotero lifecycle/Server.Endpoints"
+        },
+        {
+          "id": "1dez99a",
+          "parent": null,
+          "source": "project.pdf.recognizer",
+          "target": "recognition_service",
+          "label": "Posts extracted PDF recognition data",
+          "relations": [
+            "1pk25tp"
+          ],
+          "color": "gray",
+          "line": "dashed",
+          "head": "normal",
+          "technology": "APIClient.makeRequest"
+        }
+      ],
+      "nodes": [
+        {
+          "id": "project.host",
+          "parent": null,
+          "level": 0,
+          "children": [],
+          "inEdges": [
+            "1bj6o8"
+          ],
+          "outEdges": [
+            "4iddz4"
+          ],
+          "title": "Add-on lifecycle and endpoint registry",
+          "modelRef": "project.host",
+          "shape": "rectangle",
+          "color": "primary",
+          "style": {
+            "opacity": 15,
+            "size": "md"
+          },
+          "description": {
+            "txt": "Registers/removes endpoint constructors in Zotero.Server.Endpoints, starts translator initialization, recovers abandoned recognition state, exposes version/capability readiness and serves the bundled OpenAPI document."
+          },
+          "tags": [
+            "owned"
+          ],
+          "metadata": {
+            "sourcePaths": "src/bootstrap.ts",
+            "entrypoints": [
+              "startup",
+              "shutdown",
+              "install",
+              "uninstall"
+            ],
+            "ownership": "Repository-maintained implementation in inspected tree"
+          },
+          "links": [
+            {
+              "url": "https://github.com/dzackgarza/zotero-local-write-api/blob/a8a586b2f6d6bd972884b967fc83416cf265120b/src/bootstrap.ts",
+              "title": "src/bootstrap.ts"
+            }
+          ],
+          "technology": "Zotero add-on lifecycle",
+          "kind": "application"
+        },
+        {
+          "id": "project.ingestion.workflow",
+          "parent": null,
+          "level": 0,
+          "children": [],
+          "inEdges": [],
+          "outEdges": [
+            "19rmvlj"
+          ],
+          "title": "Import, resolve and fallback orchestration",
+          "modelRef": "project.ingestion.workflow",
+          "shape": "rectangle",
+          "color": "primary",
+          "style": {
+            "opacity": 15,
+            "size": "md"
+          },
+          "description": {
+            "txt": "Fetches HTML/PDF sources, records identification attempts, saves identified work or validated caller fallback metadata, files existing items into collections and reports attachment failures. BibTeX/identifier imports share fileWork and ItemSaver behavior; resolve_url maps identified JSON to CSL."
+          },
+          "tags": [
+            "owned"
+          ],
+          "metadata": {
+            "sourcePaths": [
+              "src/import-from-url.ts",
+              "src/identifier-import.ts",
+              "src/resolve-url.ts"
+            ],
+            "entrypoints": [
+              "handleImportFromUrl",
+              "handleImportBibTeX",
+              "handleImportByIdentifier",
+              "handleResolveUrl",
+              "fileWork"
+            ],
+            "ownership": "Repository-maintained implementation in inspected tree"
+          },
+          "links": [
+            {
+              "url": "https://github.com/dzackgarza/zotero-local-write-api/blob/a8a586b2f6d6bd972884b967fc83416cf265120b/src/import-from-url.ts",
+              "title": "src/import-from-url.ts"
+            },
+            {
+              "url": "https://github.com/dzackgarza/zotero-local-write-api/blob/a8a586b2f6d6bd972884b967fc83416cf265120b/src/identifier-import.ts",
+              "title": "src/identifier-import.ts"
+            },
+            {
+              "url": "https://github.com/dzackgarza/zotero-local-write-api/blob/a8a586b2f6d6bd972884b967fc83416cf265120b/src/resolve-url.ts",
+              "title": "src/resolve-url.ts"
+            }
+          ],
+          "technology": "Zotero ItemSaver/Translate; CSL JSON",
+          "kind": "subsystem"
+        },
+        {
+          "id": "project.pdf.lifecycle",
+          "parent": null,
+          "level": 0,
+          "children": [],
+          "inEdges": [
+            "4iddz4",
+            "19rmvlj"
+          ],
+          "outEdges": [
+            "1qogtmy",
+            "1f580aq"
+          ],
+          "title": "Temporary attachment, sync hold and recovery",
+          "modelRef": "project.pdf.lifecycle",
+          "shape": "rectangle",
+          "color": "primary",
+          "style": {
+            "opacity": 15,
+            "size": "md"
+          },
+          "description": {
+            "txt": "Uses a mutex, waits for current sync to finish and holds future sync while a PDF is temporarily stored/recognized. Persists the held attachment key for startup cleanup, adopts/renames successful attachments when requested, erases remaining standalone attachments and resumes sync in finally."
+          },
+          "tags": [
+            "owned"
+          ],
+          "metadata": {
+            "sourcePaths": "src/pdf-recognition.ts",
+            "entrypoints": [
+              "withRecognizedPdf",
+              "eraseAbandonedPdf",
+              "heldFromSync",
+              "adoptPdf",
+              "storePdf"
+            ],
+            "state": "Held-PDF preference records interrupted work; final attachment storage belongs to Zotero.",
+            "ownership": "Repository-maintained implementation in inspected tree"
+          },
+          "links": [
+            {
+              "url": "https://github.com/dzackgarza/zotero-local-write-api/blob/a8a586b2f6d6bd972884b967fc83416cf265120b/src/pdf-recognition.ts",
+              "title": "src/pdf-recognition.ts"
+            }
+          ],
+          "technology": "Mutex; Zotero.Sync.Runner; preferences",
+          "kind": "subsystem"
+        },
+        {
+          "id": "project.pdf.recognizer",
+          "parent": null,
+          "level": 0,
+          "children": [],
+          "inEdges": [
+            "1qogtmy"
+          ],
+          "outEdges": [
+            "1dez99a"
+          ],
+          "title": "Upstream-derived non-saving recognizer",
+          "modelRef": "project.pdf.recognizer",
+          "shape": "rectangle",
+          "color": "primary",
+          "style": {
+            "opacity": 15,
+            "size": "md"
+          },
+          "description": {
+            "txt": "Extracts PDF text via Zotero PDFWorker, calls the configured Zotero recognizer service, resolves returned arXiv/DOI/ISBN identifiers in order, or builds translator item JSON from title/authors and bibliographic fields. Returns metadata rather than saving the parent item itself."
+          },
+          "tags": [
+            "upstream"
+          ],
+          "metadata": {
+            "sourcePaths": "src/pdf-recognizer.ts",
+            "ownership": "Explicit port from Zotero recognizeDocument.js at 85bff00a3cf438a7d2290aa39a35b7ee49d92ecc, adapted to return unsaved item JSON."
+          },
+          "links": [
+            {
+              "url": "https://github.com/dzackgarza/zotero-local-write-api/blob/a8a586b2f6d6bd972884b967fc83416cf265120b/src/pdf-recognizer.ts",
+              "title": "src/pdf-recognizer.ts"
+            }
+          ],
+          "technology": "PDFWorker; Zotero API client; Valibot",
+          "kind": "subsystem"
+        },
+        {
+          "id": "zotero",
+          "parent": null,
+          "level": 0,
+          "children": [],
+          "inEdges": [
+            "1f580aq"
+          ],
+          "outEdges": [
+            "1bj6o8"
+          ],
+          "title": "Zotero host and library",
+          "modelRef": "zotero",
+          "shape": "rectangle",
+          "color": "primary",
+          "style": {
+            "opacity": 15,
+            "size": "md"
+          },
+          "description": {
+            "txt": "Owns local HTTP listening, privileged APIs, library database/storage, item/collection transactions, translators, PDF worker, preferences and synchronization engine."
+          },
+          "tags": [
+            "external"
+          ],
+          "metadata": {
+            "ownership": "External dependency; implementation is outside this repository"
+          },
+          "technology": "In-process privileged host APIs",
+          "kind": "externalService"
+        },
+        {
+          "id": "recognition_service",
+          "parent": null,
+          "level": 0,
+          "children": [],
+          "inEdges": [
+            "1dez99a"
+          ],
+          "outEdges": [],
+          "title": "Zotero recognition service",
+          "modelRef": "recognition_service",
+          "shape": "rectangle",
+          "color": "primary",
+          "style": {
+            "opacity": 15,
+            "size": "md"
+          },
+          "description": {
+            "txt": "Accepts extracted PDF text/metadata and answers candidate identifiers and bibliographic fields."
+          },
+          "tags": [
+            "external"
+          ],
+          "metadata": {
+            "ownership": "External dependency; implementation is outside this repository"
+          },
+          "technology": "Zotero API client POST JSON",
+          "kind": "externalService"
+        }
+      ],
+      "hash": "l4dv6H4AOANDCt3pZ_co3r9HQCsGDrwpcIRGxM2BNDk"
+    }
+  },
+  "deployments": {
+    "elements": {},
+    "relations": {}
+  },
+  "imports": {},
+  "manualLayouts": {}
+}

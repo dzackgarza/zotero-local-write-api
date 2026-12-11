@@ -1,0 +1,515 @@
+// Canonical semantic model; native exports are generated with LikeC4 1.61.1.
+specification {
+  element repository
+  element application
+  element library
+  element subsystem
+  element datastore { style { shape cylinder } }
+  element externalProcess
+  element externalService
+  element actor
+  tag owned
+  tag upstream
+  tag external
+  tag generated
+  tag build
+  tag test
+  tag legacy
+}
+
+model {
+  project = repository "Zotero Local Write API" {
+    #owned
+    description "A privileged Zotero add-on that registers write, attachment, version and OpenAPI endpoints on Zotero's existing local HTTP server. It adapts structured requests into Zotero item/tag/collection operations, attachment storage, bibliographic import/resolution, PDF recognition and synchronization."
+    technology "TypeScript; Zotero privileged APIs; Python packaging; OpenAPI"
+    metadata {
+      sourcePaths ["src/bootstrap.ts", "src/write.ts", "config.yml"]
+      ownership "Repository-owned add-on and adapters. Zotero owns the HTTP host, library database, item/collection/attachment/translation APIs and synchronization engine. src/pdf-recognizer.ts explicitly ports recognition logic from zotero/zotero commit 85bff00a3cf438a7d2290aa39a35b7ee49d92ecc; that inherited implementation is identified separately. Generated OpenAPI types are distinct from authored request handling."
+      sourceRevision "a8a586b2f6d6bd972884b967fc83416cf265120b"
+    }
+    link https://github.com/dzackgarza/zotero-local-write-api/blob/a8a586b2f6d6bd972884b967fc83416cf265120b/src/bootstrap.ts "src/bootstrap.ts"
+    link https://github.com/dzackgarza/zotero-local-write-api/blob/a8a586b2f6d6bd972884b967fc83416cf265120b/src/write.ts "src/write.ts"
+    link https://github.com/dzackgarza/zotero-local-write-api/blob/a8a586b2f6d6bd972884b967fc83416cf265120b/config.yml "config.yml"
+    host = application "Add-on lifecycle and endpoint registry" {
+      #owned
+      description "Registers/removes endpoint constructors in Zotero.Server.Endpoints, starts translator initialization, recovers abandoned recognition state, exposes version/capability readiness and serves the bundled OpenAPI document."
+      technology "Zotero add-on lifecycle"
+      metadata {
+        sourcePaths ["src/bootstrap.ts"]
+        entrypoints ["startup", "shutdown", "install", "uninstall"]
+        ownership "Repository-maintained implementation in inspected tree"
+      }
+      link https://github.com/dzackgarza/zotero-local-write-api/blob/a8a586b2f6d6bd972884b967fc83416cf265120b/src/bootstrap.ts "src/bootstrap.ts"
+    }
+    request = subsystem "Request authorization and response contracts" {
+      #owned
+      description "Checks bearer/publication preferences for each write/attach request, validates request object/scalar/list fields and renders success/error/status envelopes. Public OpenAPI and version endpoints are separate from the protected mutation surface."
+      technology "Zotero.Prefs; JSON"
+      metadata {
+        sourcePaths ["src/auth.ts", "src/request-fields.ts", "src/responses.ts"]
+        state "Bearer token and publicBaseURL live in Zotero preferences; they are read per request."
+        ownership "Repository-maintained implementation in inspected tree"
+      }
+      link https://github.com/dzackgarza/zotero-local-write-api/blob/a8a586b2f6d6bd972884b967fc83416cf265120b/src/auth.ts "src/auth.ts"
+      link https://github.com/dzackgarza/zotero-local-write-api/blob/a8a586b2f6d6bd972884b967fc83416cf265120b/src/request-fields.ts "src/request-fields.ts"
+      link https://github.com/dzackgarza/zotero-local-write-api/blob/a8a586b2f6d6bd972884b967fc83416cf265120b/src/responses.ts "src/responses.ts"
+    }
+    dispatch = subsystem "Write operation dispatch and privileged controls" {
+      #owned
+      description "Validates operation names, dispatches the handler table, translates ApiError/source-identification errors to endpoint results, invokes foreground sync and evaluates run_javascript through an AsyncFunction with Zotero in scope."
+      technology "TypeScript dispatch; privileged JavaScript"
+      metadata {
+        sourcePaths ["src/write.ts"]
+        entrypoints ["handleWriteRequest", "runWrite", "handleSync", "handleRunJavascript"]
+        ownership "Repository-maintained implementation in inspected tree"
+      }
+      link https://github.com/dzackgarza/zotero-local-write-api/blob/a8a586b2f6d6bd972884b967fc83416cf265120b/src/write.ts "src/write.ts"
+    }
+    library = library "Library operations and Zotero adaptation" {
+      #owned
+      description "Implements item, tag, collection and attachment workflows through Zotero APIs, with user-library lookups and explicit type/field adapters."
+      technology "Zotero API"
+      metadata {
+        sourcePaths ["src/library.ts", "src/zotero-api.ts"]
+        ownership "Repository-maintained implementation in inspected tree"
+      }
+      link https://github.com/dzackgarza/zotero-local-write-api/blob/a8a586b2f6d6bd972884b967fc83416cf265120b/src/library.ts "src/library.ts"
+      link https://github.com/dzackgarza/zotero-local-write-api/blob/a8a586b2f6d6bd972884b967fc83416cf265120b/src/zotero-api.ts "src/zotero-api.ts"
+      adapter = subsystem "User-library and host API bridge" {
+        #owned
+        description "Resolves user-library items/collections, selected UI collection and collection IDs; obtains citation keys through Better BibTeX when installed; clones/copies stored attachment files; supplies typed wrappers for Zotero runtime APIs that external declarations under-model."
+        technology "Zotero items/collections/preferences; Better BibTeX"
+        metadata {
+          sourcePaths ["src/library.ts", "src/zotero-api.ts"]
+          ownership "Repository-maintained implementation in inspected tree"
+        }
+        link https://github.com/dzackgarza/zotero-local-write-api/blob/a8a586b2f6d6bd972884b967fc83416cf265120b/src/library.ts "src/library.ts"
+        link https://github.com/dzackgarza/zotero-local-write-api/blob/a8a586b2f6d6bd972884b967fc83416cf265120b/src/zotero-api.ts "src/zotero-api.ts"
+      }
+      items = subsystem "Item, note and attachment metadata operations" {
+        #owned
+        description "Creates items, updates fields or full JSON, attaches/edits notes and linked URLs, trashes/restores items, relinks files, changes attachment titles, finds regular top-level items by title and returns children with linked-url/missing/on-disk file states."
+        technology "Zotero.Item/Search/Attachments"
+        metadata {
+          sourcePaths ["src/items.ts"]
+          ownership "Repository-maintained implementation in inspected tree"
+        }
+        link https://github.com/dzackgarza/zotero-local-write-api/blob/a8a586b2f6d6bd972884b967fc83416cf265120b/src/items.ts "src/items.ts"
+      }
+      taxonomy = subsystem "Tags and collection hierarchy" {
+        #owned
+        description "Sets/adds/removes item tags and collections, renames/merges/deletes tags, purges unused tags in a database transaction, and creates/renames/moves/trashes/merges collections while checking forbidden descendant merges."
+        technology "Zotero.Tags; Collection; DB transaction"
+        metadata {
+          sourcePaths ["src/tags.ts", "src/collections.ts"]
+          ownership "Repository-maintained implementation in inspected tree"
+        }
+        link https://github.com/dzackgarza/zotero-local-write-api/blob/a8a586b2f6d6bd972884b967fc83416cf265120b/src/tags.ts "src/tags.ts"
+        link https://github.com/dzackgarza/zotero-local-write-api/blob/a8a586b2f6d6bd972884b967fc83416cf265120b/src/collections.ts "src/collections.ts"
+      }
+      copymerge = subsystem "Item copying and merging" {
+        #owned
+        description "Clones items with notes/attachments and storage files; merges tags/relations and reparents children into a selected target before trashing the source. Reports actual copied/transferred counts."
+        technology "Zotero clone/saveTx; storage directory copies"
+        metadata {
+          sourcePaths ["src/item-copy-merge.ts"]
+          ownership "Repository-maintained implementation in inspected tree"
+        }
+        link https://github.com/dzackgarza/zotero-local-write-api/blob/a8a586b2f6d6bd972884b967fc83416cf265120b/src/item-copy-merge.ts "src/item-copy-merge.ts"
+      }
+      attach = subsystem "Attachment import and staging" {
+        #owned
+        description "Selects child-item or standalone/selected-collection placement; accepts uploaded base64 bytes with sanitized filename or a path checked against configured allowed prefixes; copies/stages files in a unique temporary directory and imports them into Zotero storage."
+        technology "Zotero.Attachments; Mozilla file/stream APIs"
+        metadata {
+          sourcePaths ["src/attach.ts"]
+          state "Temporary staging directory is removed in finally; imported attachments persist in Zotero-owned storage."
+          ownership "Repository-maintained implementation in inspected tree"
+        }
+        link https://github.com/dzackgarza/zotero-local-write-api/blob/a8a586b2f6d6bd972884b967fc83416cf265120b/src/attach.ts "src/attach.ts"
+      }
+    }
+    ingestion = library "Bibliographic import and source resolution" {
+      #owned
+      description "Coordinates source identification, duplicate detection and persistence, with resolve_url returning CSL-JSON without saving a final bibliographic item."
+      technology "Zotero translators; HTTP; structured metadata"
+      metadata {
+        sourcePaths ["src/import-from-url.ts", "src/resolve-url.ts"]
+        ownership "Repository-maintained implementation in inspected tree"
+      }
+      link https://github.com/dzackgarza/zotero-local-write-api/blob/a8a586b2f6d6bd972884b967fc83416cf265120b/src/import-from-url.ts "src/import-from-url.ts"
+      link https://github.com/dzackgarza/zotero-local-write-api/blob/a8a586b2f6d6bd972884b967fc83416cf265120b/src/resolve-url.ts "src/resolve-url.ts"
+      workflow = subsystem "Import, resolve and fallback orchestration" {
+        #owned
+        description "Fetches HTML/PDF sources, records identification attempts, saves identified work or validated caller fallback metadata, files existing items into collections and reports attachment failures. BibTeX/identifier imports share fileWork and ItemSaver behavior; resolve_url maps identified JSON to CSL."
+        technology "Zotero ItemSaver/Translate; CSL JSON"
+        metadata {
+          sourcePaths ["src/import-from-url.ts", "src/identifier-import.ts", "src/resolve-url.ts"]
+          entrypoints ["handleImportFromUrl", "handleImportBibTeX", "handleImportByIdentifier", "handleResolveUrl", "fileWork"]
+          ownership "Repository-maintained implementation in inspected tree"
+        }
+        link https://github.com/dzackgarza/zotero-local-write-api/blob/a8a586b2f6d6bd972884b967fc83416cf265120b/src/import-from-url.ts "src/import-from-url.ts"
+        link https://github.com/dzackgarza/zotero-local-write-api/blob/a8a586b2f6d6bd972884b967fc83416cf265120b/src/identifier-import.ts "src/identifier-import.ts"
+        link https://github.com/dzackgarza/zotero-local-write-api/blob/a8a586b2f6d6bd972884b967fc83416cf265120b/src/resolve-url.ts "src/resolve-url.ts"
+      }
+      fetch = subsystem "HTTP source acquisition and temporary lifetime" {
+        #owned
+        description "Requires HTTP(S), downloads through Zotero.HTTP into a unique source directory, distinguishes HTML/PDF, follows bounded HTML meta refreshes, parses HTML with Zotero utilities and removes downloaded temporary files when the caller finishes. Separates service failures from unexpected internal errors."
+        technology "Zotero.HTTP; IOUtils; Valibot"
+        metadata {
+          sourcePaths ["src/source-fetch.ts"]
+          entrypoints ["withSourceDirectory", "fetchSource", "requestService", "requestJSON"]
+          ownership "Repository-maintained implementation in inspected tree"
+        }
+        link https://github.com/dzackgarza/zotero-local-write-api/blob/a8a586b2f6d6bd972884b967fc83416cf265120b/src/source-fetch.ts "src/source-fetch.ts"
+      }
+      identification = subsystem "Translation and identifier method chain" {
+        #owned
+        description "Tries detected site translators, embedded page metadata, identifiers in URLs/page metadata and linked published BibTeX, then title/author/year service searches. Translations used for identification run without saving library items; attempt records preserve each method outcome."
+        technology "Zotero.Translate.Web/Import/Search"
+        metadata {
+          sourcePaths ["src/identify-page.ts", "src/source-methods.ts"]
+          entrypoints ["identifyPage", "identifyByIdentifier", "identifyByPublishedBibTeX"]
+          ownership "Repository-maintained implementation in inspected tree"
+        }
+        link https://github.com/dzackgarza/zotero-local-write-api/blob/a8a586b2f6d6bd972884b967fc83416cf265120b/src/identify-page.ts "src/identify-page.ts"
+        link https://github.com/dzackgarza/zotero-local-write-api/blob/a8a586b2f6d6bd972884b967fc83416cf265120b/src/source-methods.ts "src/source-methods.ts"
+      }
+      services = subsystem "Metadata-service candidates" {
+        #owned
+        description "Queries Crossref, zbMATH Open, arXiv and Open Library with a bounded candidate count; validates service-specific JSON/XML, compares normalized title/author/year, rejects ambiguity and resolves a single matching identifier through Zotero translators."
+        technology "HTTP; Valibot; Atom XML"
+        metadata {
+          sourcePaths ["src/metadata-services.ts"]
+          entrypoints ["EXTERNAL_SERVICES", "identifyByService"]
+          ownership "Repository-maintained implementation in inspected tree"
+        }
+        link https://github.com/dzackgarza/zotero-local-write-api/blob/a8a586b2f6d6bd972884b967fc83416cf265120b/src/metadata-services.ts "src/metadata-services.ts"
+      }
+      duplicates = subsystem "Existing-work matching" {
+        #owned
+        description "Builds identity keys from translated metadata; searches the user-library database for DOI, ISBN, URL/title and compatible title/creator/year matches; returns an existing item or allows save, then adds requested collections to reused items."
+        technology "Zotero DB/search; normalized identity fields"
+        metadata {
+          sourcePaths ["src/duplicates.ts"]
+          entrypoints ["findExistingItem", "fileExistingItem"]
+          ownership "Repository-maintained implementation in inspected tree"
+        }
+        link https://github.com/dzackgarza/zotero-local-write-api/blob/a8a586b2f6d6bd972884b967fc83416cf265120b/src/duplicates.ts "src/duplicates.ts"
+      }
+    }
+    pdf = library "PDF recognition and storage lifecycle" {
+      #owned
+      description "Serializes recognition, coordinates temporary stored PDF state with sync holds, and adopts or erases the attachment when source identification ends."
+      technology "async-mutex; Zotero storage/sync"
+      metadata {
+        sourcePaths ["src/pdf-recognition.ts"]
+        ownership "Repository-maintained implementation in inspected tree"
+      }
+      link https://github.com/dzackgarza/zotero-local-write-api/blob/a8a586b2f6d6bd972884b967fc83416cf265120b/src/pdf-recognition.ts "src/pdf-recognition.ts"
+      lifecycle = subsystem "Temporary attachment, sync hold and recovery" {
+        #owned
+        description "Uses a mutex, waits for current sync to finish and holds future sync while a PDF is temporarily stored/recognized. Persists the held attachment key for startup cleanup, adopts/renames successful attachments when requested, erases remaining standalone attachments and resumes sync in finally."
+        technology "Mutex; Zotero.Sync.Runner; preferences"
+        metadata {
+          sourcePaths ["src/pdf-recognition.ts"]
+          entrypoints ["withRecognizedPdf", "eraseAbandonedPdf", "heldFromSync", "adoptPdf", "storePdf"]
+          state "Held-PDF preference records interrupted work; final attachment storage belongs to Zotero."
+          ownership "Repository-maintained implementation in inspected tree"
+        }
+        link https://github.com/dzackgarza/zotero-local-write-api/blob/a8a586b2f6d6bd972884b967fc83416cf265120b/src/pdf-recognition.ts "src/pdf-recognition.ts"
+      }
+      recognizer = subsystem "Upstream-derived non-saving recognizer" {
+        #upstream
+        description "Extracts PDF text via Zotero PDFWorker, calls the configured Zotero recognizer service, resolves returned arXiv/DOI/ISBN identifiers in order, or builds translator item JSON from title/authors and bibliographic fields. Returns metadata rather than saving the parent item itself."
+        technology "PDFWorker; Zotero API client; Valibot"
+        metadata {
+          sourcePaths ["src/pdf-recognizer.ts"]
+          ownership "Explicit port from Zotero recognizeDocument.js at 85bff00a3cf438a7d2290aa39a35b7ee49d92ecc, adapted to return unsaved item JSON."
+        }
+        link https://github.com/dzackgarza/zotero-local-write-api/blob/a8a586b2f6d6bd972884b967fc83416cf265120b/src/pdf-recognizer.ts "src/pdf-recognizer.ts"
+      }
+    }
+    contract = subsystem "OpenAPI contract and typed client" {
+      #owned
+      description "Maintains the canonical HTTP schema and a thin openapi-fetch client factory; generated TypeScript paths/components support compile-time client/item response typing."
+      technology "OpenAPI; openapi-fetch"
+      metadata {
+        sourcePaths ["openapi.yaml", "src/client.ts"]
+        ownership "Repository-maintained implementation in inspected tree"
+      }
+      link https://github.com/dzackgarza/zotero-local-write-api/blob/a8a586b2f6d6bd972884b967fc83416cf265120b/openapi.yaml "openapi.yaml"
+      link https://github.com/dzackgarza/zotero-local-write-api/blob/a8a586b2f6d6bd972884b967fc83416cf265120b/src/client.ts "src/client.ts"
+      generated_types = subsystem "Generated API declarations" {
+        #generated
+        description "Generated path/component declarations derive from openapi.yaml through the checked generation script and are imported as types by the client and item response code."
+        technology "openapi-typescript"
+        metadata {
+          sourcePaths ["src/generated/openapi.ts", "dev/openapi-types.sh"]
+          ownership "Generated from repository-owned openapi.yaml; do not edit by hand."
+        }
+        link https://github.com/dzackgarza/zotero-local-write-api/blob/a8a586b2f6d6bd972884b967fc83416cf265120b/src/generated/openapi.ts "src/generated/openapi.ts"
+        link https://github.com/dzackgarza/zotero-local-write-api/blob/a8a586b2f6d6bd972884b967fc83416cf265120b/dev/openapi-types.sh "dev/openapi-types.sh"
+      }
+    }
+    delivery = subsystem "XPI packaging and optional tunnel lifecycle" {
+      #build
+      description "Injects constants from config/VERSION into the bundled bootstrap, creates manifest/XPI/update metadata and reproducible ZIP timestamps; tunnel helper probes the live write endpoint before cloudflared starts through systemd."
+      technology "Python/esbuild/XPI; cloudflared/systemd"
+      metadata {
+        sourcePaths ["build.py", "dev/cloudflared/require-write-token.sh", "systemd/zotero-write-tunnel.service"]
+        ownership "Repository-maintained implementation in inspected tree"
+      }
+      link https://github.com/dzackgarza/zotero-local-write-api/blob/a8a586b2f6d6bd972884b967fc83416cf265120b/build.py "build.py"
+      link https://github.com/dzackgarza/zotero-local-write-api/blob/a8a586b2f6d6bd972884b967fc83416cf265120b/dev/cloudflared/require-write-token.sh "dev/cloudflared/require-write-token.sh"
+      link https://github.com/dzackgarza/zotero-local-write-api/blob/a8a586b2f6d6bd972884b967fc83416cf265120b/systemd/zotero-write-tunnel.service "systemd/zotero-write-tunnel.service"
+    }
+    engineering = subsystem "Contract, unit and live verification tooling" {
+      #build, #test
+      description "Declares dependencies/typechecks/OpenAPI generation and drift checks; supplies unit/runtime-contract/build artifact tests and explicitly invoked live Zotero/example consumers, plus CI and development scripts."
+      technology "Bun tests; Python; OpenAPI tooling"
+      metadata {
+        sourcePaths ["package.json", "tests/openapi-contract.test.ts", "examples/live_smoke.py"]
+        ownership "Repository-maintained implementation in inspected tree"
+      }
+      link https://github.com/dzackgarza/zotero-local-write-api/blob/a8a586b2f6d6bd972884b967fc83416cf265120b/package.json "package.json"
+      link https://github.com/dzackgarza/zotero-local-write-api/blob/a8a586b2f6d6bd972884b967fc83416cf265120b/tests/openapi-contract.test.ts "tests/openapi-contract.test.ts"
+      link https://github.com/dzackgarza/zotero-local-write-api/blob/a8a586b2f6d6bd972884b967fc83416cf265120b/examples/live_smoke.py "examples/live_smoke.py"
+      scaffolding = subsystem "Spec-kit development scaffold" {
+        #build
+        description "Bash entrypoints resolve repository/feature paths, validate prerequisites, create feature branches and initialize specification templates; a Python section engine applies named Markdown-section replacements. These tools support development and are not called by the add-on runtime."
+        technology "Bash; Python"
+        metadata {
+          sourcePaths [".specify/scripts/bash/common.sh", ".specify/scripts/bash/setup-plan.sh", ".specify/scripts/bash/markdown_sections.py"]
+          ownership "Repository-maintained implementation in inspected tree"
+        }
+        link https://github.com/dzackgarza/zotero-local-write-api/blob/a8a586b2f6d6bd972884b967fc83416cf265120b/.specify/scripts/bash/common.sh ".specify/scripts/bash/common.sh"
+        link https://github.com/dzackgarza/zotero-local-write-api/blob/a8a586b2f6d6bd972884b967fc83416cf265120b/.specify/scripts/bash/setup-plan.sh ".specify/scripts/bash/setup-plan.sh"
+        link https://github.com/dzackgarza/zotero-local-write-api/blob/a8a586b2f6d6bd972884b967fc83416cf265120b/.specify/scripts/bash/markdown_sections.py ".specify/scripts/bash/markdown_sections.py"
+      }
+    }
+  }
+  zotero = externalService "Zotero host and library" {
+    #external
+    description "Owns local HTTP listening, privileged APIs, library database/storage, item/collection transactions, translators, PDF worker, preferences and synchronization engine."
+    technology "In-process privileged host APIs"
+    metadata {
+      ownership "External dependency; implementation is outside this repository"
+    }
+  }
+  bibliography = externalService "Bibliographic sites and metadata services" {
+    #external
+    description "Provides fetched pages/PDFs and Crossref, zbMATH, arXiv, Open Library and translator-specific records."
+    technology "HTTP/HTTPS via Zotero"
+    metadata {
+      ownership "External dependency; implementation is outside this repository"
+    }
+  }
+  recognition_service = externalService "Zotero recognition service" {
+    #external
+    description "Accepts extracted PDF text/metadata and answers candidate identifiers and bibliographic fields."
+    technology "Zotero API client POST JSON"
+    metadata {
+      ownership "External dependency; implementation is outside this repository"
+    }
+  }
+  betterbibtex = externalService "Better BibTeX add-on" {
+    #external
+    description "Optionally creates/updates citation keys before API responses."
+    technology "In-process add-on API"
+    metadata {
+      ownership "External dependency; implementation is outside this repository"
+    }
+  }
+  tunnel = externalProcess "cloudflared" {
+    #external
+    description "Publishes configured endpoint paths through an optional tunnel; mutation authentication remains in this add-on."
+    technology "Systemd-managed child process; loopback HTTP"
+    metadata {
+      ownership "External dependency; implementation is outside this repository"
+    }
+  }
+  zotero -> project.host "Calls add-on lifecycle and registered endpoint constructors" {
+    technology "Zotero lifecycle/Server.Endpoints"
+    metadata { evidence ["src/bootstrap.ts:startup and endpoint registration"] }
+    link https://github.com/dzackgarza/zotero-local-write-api/blob/a8a586b2f6d6bd972884b967fc83416cf265120b/src/bootstrap.ts "src/bootstrap.ts:startup and endpoint registration"
+  }
+  project.host -> project.request "Checks each write/attach request" {
+    technology "bearerAuthFailure"
+    metadata { evidence ["src/bootstrap.ts:AttachEndpoint and WriteEndpoint"] }
+    link https://github.com/dzackgarza/zotero-local-write-api/blob/a8a586b2f6d6bd972884b967fc83416cf265120b/src/bootstrap.ts "src/bootstrap.ts:AttachEndpoint and WriteEndpoint"
+  }
+  project.host -> project.dispatch "Forwards authorized write body" {
+    technology "handleWriteRequest"
+    metadata { evidence ["src/bootstrap.ts:WriteEndpoint"] }
+    link https://github.com/dzackgarza/zotero-local-write-api/blob/a8a586b2f6d6bd972884b967fc83416cf265120b/src/bootstrap.ts "src/bootstrap.ts:WriteEndpoint"
+  }
+  project.host -> project.library.attach "Forwards authorized attachment body" {
+    technology "handleAttachRequest"
+    metadata { evidence ["src/bootstrap.ts:AttachEndpoint"] }
+    link https://github.com/dzackgarza/zotero-local-write-api/blob/a8a586b2f6d6bd972884b967fc83416cf265120b/src/bootstrap.ts "src/bootstrap.ts:AttachEndpoint"
+  }
+  project.dispatch -> project.library.items "Dispatches item/note/lookup operations" {
+    technology "handler map"
+    metadata { evidence ["src/write.ts:writeHandlers"] }
+    link https://github.com/dzackgarza/zotero-local-write-api/blob/a8a586b2f6d6bd972884b967fc83416cf265120b/src/write.ts "src/write.ts:writeHandlers"
+  }
+  project.dispatch -> project.library.taxonomy "Dispatches tag/collection operations" {
+    technology "handler map"
+    metadata { evidence ["src/write.ts:writeHandlers"] }
+    link https://github.com/dzackgarza/zotero-local-write-api/blob/a8a586b2f6d6bd972884b967fc83416cf265120b/src/write.ts "src/write.ts:writeHandlers"
+  }
+  project.dispatch -> project.library.copymerge "Dispatches copy/merge operations" {
+    technology "handler map"
+    metadata { evidence ["src/write.ts:writeHandlers"] }
+    link https://github.com/dzackgarza/zotero-local-write-api/blob/a8a586b2f6d6bd972884b967fc83416cf265120b/src/write.ts "src/write.ts:writeHandlers"
+  }
+  project.dispatch -> project.ingestion.workflow "Dispatches URL/BibTeX/identifier operations" {
+    technology "handler map"
+    metadata { evidence ["src/write.ts:writeHandlers"] }
+    link https://github.com/dzackgarza/zotero-local-write-api/blob/a8a586b2f6d6bd972884b967fc83416cf265120b/src/write.ts "src/write.ts:writeHandlers"
+  }
+  project.library.items -> project.library.adapter "Resolves user items/collections and citation keys" {
+    technology "library helpers"
+    metadata { evidence ["src/items.ts"] }
+    link https://github.com/dzackgarza/zotero-local-write-api/blob/a8a586b2f6d6bd972884b967fc83416cf265120b/src/items.ts "src/items.ts"
+  }
+  project.library.attach -> project.library.adapter "Resolves parent/selected collection" {
+    technology "library helpers"
+    metadata { evidence ["src/attach.ts:placeAttachment"] }
+    link https://github.com/dzackgarza/zotero-local-write-api/blob/a8a586b2f6d6bd972884b967fc83416cf265120b/src/attach.ts "src/attach.ts:placeAttachment"
+  }
+  project.library.copymerge -> project.library.adapter "Clones storage files and children" {
+    technology "cloneChildAttachmentToParent"
+    metadata { evidence ["src/item-copy-merge.ts:handleCopyItem"] }
+    link https://github.com/dzackgarza/zotero-local-write-api/blob/a8a586b2f6d6bd972884b967fc83416cf265120b/src/item-copy-merge.ts "src/item-copy-merge.ts:handleCopyItem"
+  }
+  project.library.adapter -> betterbibtex "Obtains current citation key when installed" {
+    technology "BetterBibTeX.ready/KeyManager.update"
+    metadata { evidence ["src/library.ts:citationKey"] }
+    link https://github.com/dzackgarza/zotero-local-write-api/blob/a8a586b2f6d6bd972884b967fc83416cf265120b/src/library.ts "src/library.ts:citationKey"
+  }
+  project.library.adapter -> zotero "Resolves and persists library entities" {
+    technology "Zotero APIs"
+    metadata { evidence ["src/library.ts", "src/zotero-api.ts"] }
+    link https://github.com/dzackgarza/zotero-local-write-api/blob/a8a586b2f6d6bd972884b967fc83416cf265120b/src/library.ts "src/library.ts"
+  }
+  project.library.taxonomy -> zotero "Mutates tags and collection hierarchy" {
+    technology "Zotero APIs"
+    metadata { evidence ["src/tags.ts", "src/collections.ts"] }
+    link https://github.com/dzackgarza/zotero-local-write-api/blob/a8a586b2f6d6bd972884b967fc83416cf265120b/src/tags.ts "src/tags.ts"
+  }
+  project.library.attach -> zotero "Imports staged files into managed storage" {
+    technology "Attachments.importFromFile"
+    metadata { evidence ["src/attach.ts:importIntoTarget"] }
+    link https://github.com/dzackgarza/zotero-local-write-api/blob/a8a586b2f6d6bd972884b967fc83416cf265120b/src/attach.ts "src/attach.ts:importIntoTarget"
+  }
+  project.ingestion.workflow -> project.ingestion.fetch "Acquires source with scoped temporary files" {
+    technology "withSourceDirectory/fetchSource"
+    metadata { evidence ["src/import-from-url.ts:handleImportFromUrl", "src/resolve-url.ts:handleResolveUrl"] }
+    link https://github.com/dzackgarza/zotero-local-write-api/blob/a8a586b2f6d6bd972884b967fc83416cf265120b/src/import-from-url.ts "src/import-from-url.ts:handleImportFromUrl"
+  }
+  project.ingestion.workflow -> project.ingestion.identification "Identifies HTML or URL identifiers" {
+    technology "identifyPage/identifyByIdentifier"
+    metadata { evidence ["src/import-from-url.ts:identifySource", "src/resolve-url.ts:resolveSource"] }
+    link https://github.com/dzackgarza/zotero-local-write-api/blob/a8a586b2f6d6bd972884b967fc83416cf265120b/src/import-from-url.ts "src/import-from-url.ts:identifySource"
+  }
+  project.ingestion.workflow -> project.ingestion.duplicates "Reuses existing work before save" {
+    technology "findExistingItem/fileExistingItem"
+    metadata { evidence ["src/import-from-url.ts:fileWork"] }
+    link https://github.com/dzackgarza/zotero-local-write-api/blob/a8a586b2f6d6bd972884b967fc83416cf265120b/src/import-from-url.ts "src/import-from-url.ts:fileWork"
+  }
+  project.ingestion.workflow -> project.pdf.lifecycle "Recognizes PDF and adopts requested attachment" {
+    technology "withRecognizedPdf/adoptPdf"
+    metadata { evidence ["src/import-from-url.ts:importPdfSource", "src/resolve-url.ts:resolveByRecognition"] }
+    link https://github.com/dzackgarza/zotero-local-write-api/blob/a8a586b2f6d6bd972884b967fc83416cf265120b/src/import-from-url.ts "src/import-from-url.ts:importPdfSource"
+  }
+  project.ingestion.identification -> project.ingestion.services "Uses external candidates after page methods miss" {
+    technology "EXTERNAL_SERVICES/identifyByService"
+    metadata { evidence ["src/identify-page.ts:identifyByServices"] }
+    link https://github.com/dzackgarza/zotero-local-write-api/blob/a8a586b2f6d6bd972884b967fc83416cf265120b/src/identify-page.ts "src/identify-page.ts:identifyByServices"
+  }
+  project.ingestion.services -> project.ingestion.identification "Resolves one matched identifier" {
+    technology "resolveIdentifier"
+    metadata { evidence ["src/metadata-services.ts:identifyByService"] }
+    link https://github.com/dzackgarza/zotero-local-write-api/blob/a8a586b2f6d6bd972884b967fc83416cf265120b/src/metadata-services.ts "src/metadata-services.ts:identifyByService"
+  }
+  project.ingestion.fetch -> bibliography "Downloads pages/PDFs and service responses" {
+    technology "Zotero.HTTP"
+    metadata { evidence ["src/source-fetch.ts:downloadSource and requestService"] }
+    link https://github.com/dzackgarza/zotero-local-write-api/blob/a8a586b2f6d6bd972884b967fc83416cf265120b/src/source-fetch.ts "src/source-fetch.ts:downloadSource and requestService"
+  }
+  project.ingestion.services -> bibliography "Queries bounded metadata candidates" {
+    technology "HTTP JSON/XML"
+    metadata { evidence ["src/metadata-services.ts:EXTERNAL_SERVICES"] }
+    link https://github.com/dzackgarza/zotero-local-write-api/blob/a8a586b2f6d6bd972884b967fc83416cf265120b/src/metadata-services.ts "src/metadata-services.ts:EXTERNAL_SERVICES"
+  }
+  project.pdf.lifecycle -> project.pdf.recognizer "Recognizes temporarily stored attachment" {
+    technology "recognizeAttachment"
+    metadata { evidence ["src/pdf-recognition.ts:withRecognizedPdf"] }
+    link https://github.com/dzackgarza/zotero-local-write-api/blob/a8a586b2f6d6bd972884b967fc83416cf265120b/src/pdf-recognition.ts "src/pdf-recognition.ts:withRecognizedPdf"
+  }
+  project.pdf.recognizer -> recognition_service "Posts extracted PDF recognition data" {
+    technology "APIClient.makeRequest"
+    metadata { evidence ["src/pdf-recognizer.ts:queryRecognizer"] }
+    link https://github.com/dzackgarza/zotero-local-write-api/blob/a8a586b2f6d6bd972884b967fc83416cf265120b/src/pdf-recognizer.ts "src/pdf-recognizer.ts:queryRecognizer"
+  }
+  project.pdf.lifecycle -> zotero "Holds sync, stores/renames/erases attachment" {
+    technology "Zotero.Sync.Runner/Attachments/Item"
+    metadata { evidence ["src/pdf-recognition.ts:heldFromSync and adoptPdf"] }
+    link https://github.com/dzackgarza/zotero-local-write-api/blob/a8a586b2f6d6bd972884b967fc83416cf265120b/src/pdf-recognition.ts "src/pdf-recognition.ts:heldFromSync and adoptPdf"
+  }
+  project.host -> project.pdf.lifecycle "Recovers interrupted held PDF at startup" {
+    technology "eraseAbandonedPdf"
+    metadata { evidence ["src/bootstrap.ts:startup"] }
+    link https://github.com/dzackgarza/zotero-local-write-api/blob/a8a586b2f6d6bd972884b967fc83416cf265120b/src/bootstrap.ts "src/bootstrap.ts:startup"
+  }
+  project.dispatch -> zotero "Runs foreground sync or privileged JavaScript" {
+    technology "Runner.sync/AsyncFunction"
+    metadata { evidence ["src/write.ts:handleSync and handleRunJavascript"] }
+    link https://github.com/dzackgarza/zotero-local-write-api/blob/a8a586b2f6d6bd972884b967fc83416cf265120b/src/write.ts "src/write.ts:handleSync and handleRunJavascript"
+  }
+  project.contract -> project.host "Describes registered endpoint contract" {
+    technology "bundled openapi.yaml"
+    metadata { evidence ["src/bootstrap.ts:openApiSpecText"] }
+    link https://github.com/dzackgarza/zotero-local-write-api/blob/a8a586b2f6d6bd972884b967fc83416cf265120b/src/bootstrap.ts "src/bootstrap.ts:openApiSpecText"
+  }
+  project.delivery -> tunnel "Checks authorization then starts optional tunnel" {
+    technology "HTTP probe; systemd ExecStart"
+    metadata { evidence ["dev/cloudflared/require-write-token.sh", "systemd/zotero-write-tunnel.service"] }
+    link https://github.com/dzackgarza/zotero-local-write-api/blob/a8a586b2f6d6bd972884b967fc83416cf265120b/dev/cloudflared/require-write-token.sh "dev/cloudflared/require-write-token.sh"
+  }
+  project.delivery -> project.host "Bundles bootstrap and injected endpoint constants" {
+    technology "esbuild/XPI"
+    metadata { evidence ["build.py:compile_typescript and build_xpi"] }
+    link https://github.com/dzackgarza/zotero-local-write-api/blob/a8a586b2f6d6bd972884b967fc83416cf265120b/build.py "build.py:compile_typescript and build_xpi"
+  }
+}
+
+views {
+  view index {
+    title "Repository and external boundaries"
+    include project, zotero, bibliography, recognition_service, betterbibtex, tunnel
+    autoLayout TopBottom
+  }
+  view subsystems of project {
+    title "Major subsystems"
+    include project.host, project.request, project.dispatch, project.library, project.ingestion, project.pdf, project.contract, project.delivery, project.engineering
+    autoLayout TopBottom
+  }
+  view writeflow {
+    title "Endpoint authorization and mutation adapters"
+    include project.host, project.request, project.dispatch, project.library.items, project.library.taxonomy, project.library.copymerge, project.library.attach, project.library.adapter, zotero
+    autoLayout TopBottom
+  }
+  view importflow of project.ingestion {
+    title "Acquisition, identification and duplicate-aware filing"
+    include project.ingestion.workflow, project.ingestion.fetch, project.ingestion.identification, project.ingestion.services, project.ingestion.duplicates, project.pdf.lifecycle, bibliography
+    autoLayout TopBottom
+  }
+  view pdfflow of project.pdf {
+    title "Recognition storage and synchronization lifetime"
+    include project.host, project.ingestion.workflow, project.pdf.lifecycle, project.pdf.recognizer, zotero, recognition_service
+    autoLayout TopBottom
+  }
+}

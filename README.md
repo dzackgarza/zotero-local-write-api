@@ -1,5 +1,7 @@
 # Local Write API
 
+[Architecture map](ARCHITECTURE.md) — implemented subsystems, source references, diagrams and machine-readable model.
+
 Zotero add-on that registers local HTTP write endpoints on Zotero's existing server at `http://127.0.0.1:23119`. Zotero's built-in local API is read-only; this add-on adds item, note, attachment, collection, and tag mutations for the user library.
 
 ## Install

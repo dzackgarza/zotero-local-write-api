@@ -1,0 +1,8 @@
+{
+  "$schema": "https://likec4.dev/schemas/config.json",
+  "name": "zotero-local-write-api",
+  "title": "Zotero Local Write API architecture",
+  "metadata": {
+    "description": "Source-derived semantic architecture at a8a586b2f6d6bd972884b967fc83416cf265120b"
+  }
+}
