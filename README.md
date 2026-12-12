@@ -9,11 +9,11 @@ Zotero add-on that registers local HTTP write endpoints on Zotero's existing ser
 Install the release `.xpi` in Zotero from `Tools -> Add-ons -> Install Add-on From File`.
 
 Zotero must be running while clients call these endpoints.
-Zotero's local HTTP server must be enabled at `http://127.0.0.1:23119`. The endpoints require no API key because they run on Zotero's local HTTP server.
+Zotero's local HTTP server must be enabled at `http://127.0.0.1:23119`. With the token preference unset (below), the endpoints require no credential on loopback.
 
 ## Endpoints
 
-Full request/response schemas for all endpoints (`GET /version`, `GET /openapi.yaml`, `POST /attach`, `POST /write` and its ~33 `operation` variants) live in [`openapi.yaml`](./openapi.yaml), an OpenAPI 3.1 document.
+Full request/response schemas for all endpoints (`GET /version`, `GET /openapi.yaml`, `POST /attach`, `POST /write` and its `operation` variants, one per entry of the `writeHandlers` table in `src/write.ts`) live in [`openapi.yaml`](./openapi.yaml), an OpenAPI 3.1 document.
 Paste it into [Swagger Editor](https://editor.swagger.io/) or any OpenAPI viewer to browse it.
 The running plugin also serves it at `GET /openapi.yaml`.
 
@@ -77,7 +77,7 @@ bun run openapi:check      # lint + generated-drift + dispatch conformance
 
 ## Configuration
 
-The add-on ID, endpoint paths, compatibility range, update URL, and file-path attachment allowlist live in [`config.yml`](./config.yml).
+The add-on ID, endpoint paths, compatibility range, file-path attachment allowlist, external-service candidate limit, and the repository from which `build.py` derives the update URL live in [`config.yml`](./config.yml).
 
 ## License
 
