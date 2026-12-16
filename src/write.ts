@@ -9,7 +9,7 @@ import {
   handleSetItemCollections,
   handleTrashCollection,
 } from "./collections";
-import { badRequest, isApiError } from "./errors";
+import { badRequest, errorText, isApiError } from "./errors";
 import { handleImportBibTeX, handleImportByIdentifier } from "./identifier-import";
 import { handleImportFromUrl } from "./import-from-url";
 import { handleCopyItem, handleMergeItems } from "./item-copy-merge";
@@ -56,14 +56,11 @@ async function handleSync(data: RequestData) {
   if (!runner) {
     throw new Error("Zotero.Sync.Runner.sync is unavailable");
   }
-  // Foreground sync so the call resolves once the sync engine has run.
   let result = await runner.sync({ background: false });
   return successResult("sync", { triggered: true, completed: result !== false });
 }
 
 async function handleRunJavascript(data: RequestData) {
-  // Debug endpoint: evaluate arbitrary internal JavaScript in the add-on's privileged
-  // chrome scope, with `Zotero` in scope and `await` supported. Single-user dev tool.
   let code = requireNonEmptyString(data.code, "code");
   type AsyncFunctionConstructor = new (
     ...args: string[]
@@ -81,7 +78,6 @@ async function handleRunJavascript(data: RequestData) {
 
 type WriteHandler = (data: RequestData) => JsonPayload | Promise<JsonPayload>;
 
-// One handler per /write operation; openapi.yaml's WriteRequest names the same operations.
 let writeHandlers: Record<string, WriteHandler> = {
   sync: handleSync,
   run_javascript: handleRunJavascript,
@@ -129,11 +125,6 @@ async function runWrite(data: RequestData) {
   return writeHandlers[operation](data);
 }
 
-// operation may be absent on a malformed request; label it explicitly for
-// diagnostics. This is the error-rendering boundary, not a runtime default.
-// It is computed inside the try: reading data.operation on a null body
-// throws, and doing that outside the try left the error unrendered, which
-// hung the request forever instead of answering 400.
 export async function handleWriteRequest(data: unknown): Promise<EndpointResult> {
   let operationLabel = "unknown_operation";
   try {
@@ -144,16 +135,15 @@ export async function handleWriteRequest(data: unknown): Promise<EndpointResult>
     log("Received POST request to " + LOCAL_WRITE_PATH + " [operation=" + operationLabel + "]");
     return jsonResult(200, await runWrite(body));
   } catch (error) {
-    return writeError(error as Error, operationLabel, data);
+    return writeError(error, operationLabel, data);
   }
 }
 
-// The response for a write that failed: an unidentified source also carries its attempts.
-function writeError(error: Error, operationLabel: string, data: unknown): EndpointResult {
-  let msg = error.message;
-  let status = isApiError(error) ? error.status : 500;
+function writeError(error: unknown, operationLabel: string, data: unknown): EndpointResult {
+  let msg = errorText(error);
+  let status = apiStatus(error);
   log("Error in " + LOCAL_WRITE_PATH + " [operation=" + operationLabel + "]: " + msg);
-  if (error instanceof SourceNotIdentifiedError) {
+  if (isSourceNotIdentified(error)) {
     return jsonResult(
       status,
       errorResult(operationLabel, "identify_source", msg, {
@@ -164,4 +154,26 @@ function writeError(error: Error, operationLabel: string, data: unknown): Endpoi
     );
   }
   return jsonResult(status, errorResult(operationLabel, "write_endpoint", msg, { request: data }));
+}
+
+function apiStatus(error: unknown): number {
+  let status = 500;
+  try {
+    if (isApiError(error)) {
+      status = error.status;
+    }
+  } catch {
+    status = 500;
+  }
+  return status;
+}
+
+function isSourceNotIdentified(error: unknown): error is SourceNotIdentifiedError {
+  let matches = false;
+  try {
+    matches = error instanceof SourceNotIdentifiedError;
+  } catch {
+    matches = false;
+  }
+  return matches;
 }

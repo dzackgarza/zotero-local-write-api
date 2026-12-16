@@ -1,4 +1,4 @@
-import { badRequest, notFound } from "./errors";
+import { badRequest, errorText, isApiError, notFound } from "./errors";
 import { type FiledWork, fileWork, saveForTarget, saveWithItemSaver } from "./import-from-url";
 import { citationKeys, userCollectionIDs, userLibraryID } from "./library";
 import { normalizeStringList, requireNonEmptyString } from "./request-fields";
@@ -23,7 +23,6 @@ function extractIdentifiers(raw: string): Identifier[] {
   return identifiers;
 }
 
-// The response fields that name the imported items; the first item is the primary one.
 async function importedItemsFields(items: Zotero.Item[]) {
   return {
     item_key: items[0].key,
@@ -35,7 +34,6 @@ async function importedItemsFields(items: Zotero.Item[]) {
   };
 }
 
-// The work one BibTeX entry names, as item JSON; the translation saves nothing.
 async function translateBibTeX(bibtex: string): Promise<TranslatorItemJSON> {
   let translator = createImportTranslator();
   translator.setTranslator(BIBTEX_TRANSLATOR_ID);
@@ -47,8 +45,6 @@ async function translateBibTeX(bibtex: string): Promise<TranslatorItemJSON> {
   return works[0];
 }
 
-// Zotero's own import saver (translate.js `Zotero.Translate.Import#_prepareTranslation`):
-// the entry's file attachments are stored from their paths.
 function saveImportedWork(collectionIDs: number[]) {
   let { ItemSaver } = Zotero.Translate as ZoteroTranslateApi;
   return (json: TranslatorItemJSON) =>
@@ -98,18 +94,101 @@ async function identifierSearch(identifier: Identifier): Promise<ZoteroTranslate
   return search;
 }
 
-// The works an identifier names, as item JSON; the translation saves nothing.
 async function translateIdentifier(identifier: Identifier): Promise<TranslatorItemJSON[]> {
   let search = await identifierSearch(identifier);
-  let works = await search.translate({ libraryID: false, saveAttachments: false });
+  let failures = recordTranslatorFailures(search);
+  let works: TranslatorItemJSON[];
+  try {
+    works = await search.translate({ libraryID: false, saveAttachments: false });
+  } catch (error) {
+    if (isApiError(error)) {
+      throw error;
+    }
+    throw identifierFailure(identifier, error, failures);
+  }
   if (works.length === 0) {
     throw notFound("No item found for identifier: " + JSON.stringify(identifier));
   }
   return works;
 }
 
-// Each work is filed as import_from_url files it: a work the library holds is answered
-// with its entry, and any other work is saved with the attachments Zotero gets for it.
+function recordTranslatorFailures(search: ZoteroTranslateSearchApi): unknown[] {
+  let failures: unknown[] = [];
+  let complete = search.complete;
+  if (typeof complete !== "function") {
+    return failures;
+  }
+  search.complete = function (returnValue: boolean, error?: unknown) {
+    if (!returnValue && error !== undefined && error !== null) {
+      failures.push(error);
+    }
+    return complete.call(search, returnValue, error);
+  };
+  return failures;
+}
+
+const arxivApiHosts = ["arxiv.org", "export.arxiv.org"];
+
+function isArxivApiHost(hostname: string): boolean {
+  let host = hostname.toLowerCase();
+  return arxivApiHosts.some((allowed) => host === allowed || host.endsWith("." + allowed));
+}
+
+type HttpFailure = { status: number; hostname: string | null };
+
+function httpFailureOf(error: unknown): HttpFailure | null {
+  if (typeof error !== "object" || error === null) {
+    return null;
+  }
+  let status = ownProperty(error, "status");
+  if (typeof status !== "number") {
+    return null;
+  }
+  return { status, hostname: hostnameOf(ownProperty(error, "url")) };
+}
+
+function ownProperty(error: object, key: string): unknown {
+  let value: unknown;
+  try {
+    value = Object.getOwnPropertyDescriptor(error, key)?.value;
+  } catch {
+    value = undefined;
+  }
+  return value;
+}
+
+function hostnameOf(url: unknown): string | null {
+  if (typeof url !== "string" || url === "") {
+    return null;
+  }
+  let hostname: string | null = null;
+  try {
+    hostname = new URL(url).hostname;
+  } catch {
+    hostname = null;
+  }
+  return hostname;
+}
+
+function identifierFailure(identifier: Identifier, thrown: unknown, failures: unknown[]): Error {
+  let texts: string[] = [];
+  for (let value of [thrown, ...failures]) {
+    let text = errorText(value);
+    if (!texts.includes(text)) {
+      texts.push(text);
+    }
+  }
+  let refused = [thrown, ...failures].some((failure) => {
+    let http = httpFailureOf(failure);
+    return http?.status === 403 && http.hostname !== null && isArxivApiHost(http.hostname);
+  });
+  let target = "identifier " + JSON.stringify(identifier);
+  let summary = refused
+    ? "arXiv API refused " + target + " with HTTP 403"
+    : "No item imported for " + target;
+  return new Error(summary + ": " + texts.join("; "));
+}
+
 async function fileIdentifiers(
   identifiers: Identifier[],
   collectionIDs: number[],

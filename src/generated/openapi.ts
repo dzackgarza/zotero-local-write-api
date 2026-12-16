@@ -104,7 +104,8 @@ export interface components {
       success: false;
       operation: string;
       stage: string;
-      error: string;
+      /** @description Non-empty diagnostic text for the failure. The write endpoint renders the caught value itself, including a thrown string or other non-Error value. */
+      error: components["schemas"]["NonBlankString"];
       details: {
         /** @description The request body exactly as received, echoed back for diagnostics. Usually an object, but a malformed body is echoed as-is (a JSON null, array, or scalar) alongside the 400 that rejects it, so this is deliberately not constrained to an object. */
         request: unknown;
