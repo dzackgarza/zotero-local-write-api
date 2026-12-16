@@ -106,6 +106,16 @@ Static verification: `bun test` (38 pass), `bun run typecheck`, `bun run openapi
 - A post-run `run_javascript` probe found no `__lwStub`, `__lwStubWatchdog` or `__lwOriginalHttpRequest` globals and an unpatched `Zotero.HTTP.request`.
 - Static: `bun run typecheck` exit 0; `bun test` 38 pass / 0 fail; `bun run openapi:contract` 16 pass / 0 fail; `bun run openapi:lint` valid with one pre-existing warning.
 
+### Re-verified after rebasing onto `origin/main` (2026-12-16)
+
+- Rebased `itree/71` onto `origin/main` at `e321a16`. The duplicated source and test commits were detected as already upstream; the only tree differences were this proof body and `src/generated/openapi.ts`. The generated file was restored byte-for-byte from `origin/main`, which carries the formatted generator output; no source or test behavior differs from `main`.
+- Static checks on the rebased revision: `just check` exited 0 (`bun tsc --noEmit` plus commit-tier syntax), `bun test tests/` passed 39/39, `bun run openapi:contract` passed 16/16, and `bun run openapi:lint` reported a valid document with one pre-existing `SourceNotIdentifiedResponse` warning. `bun run openapi:check-generated` could not run here because the shared Biome config pins schema 2.6.4 while the installed CLI is 2.6.11; restoring main's generated file avoids introducing any generated drift.
+- `just build` produced `local-write-api-3.11.2.xpi` with sha256 `7f0418148c3c0cb75f3e63c072b6f9c3248395f7e78c85ae72449dcb5a20dffe`. That exact XPI was installed at `/tmp/opencode/zotero/zotero/lw-71-rebased-disposable/extensions/local-write-api@dzackgarza.com.xpi`; built and installed hashes matched byte-for-byte.
+- Zotero 10.0.10 (official Linux tarball, disposable profile, Xvfb, `-new-instance -purgecaches`) reported `version: 3.11.2`, `healthy: true`, `translators_ready: true`, and capabilities including `write`, `import_by_identifier`, `run_javascript`, `import_bibtex` and `openapi_spec`.
+- `EXPECTED_VERSION=3.11.2 just smoke-live` returned `success: true`. `just write-error-live` passed 6/6 (55 assertions) and `just identifier-failures-live` passed 6/6 (27 assertions) against the installed add-on.
+- Direct public probes after the suites threw a string → HTTP 500 with `error: "plain string failure"`; threw `null` → HTTP 500 with `error: "null"`; an unknown `arXiv:2401.99999` → HTTP 500 with `error: "No item imported for identifier ...: No items returned from any translator"`. The served `/openapi.yaml` declares `ErrorResponse.error` as `$ref: '#/components/schemas/NonBlankString'` with `pattern: \S`.
+- Post-run checks found no `__lwStub`, `__lwStubWatchdog` or `__lwOriginalHttpRequest` globals, a real `Zotero.HTTP.request` to `export.arxiv.org` returned HTTP 200, and `find_items_by_title` for "Shifted Symplectic Structures" returned 0 matches.
+
 ## Honest scope note
 
 The original December 2 request is not reproduced, and this branch does not claim the installed translator received a 403 on that date. The proof establishes current behavior: a genuine arXiv-host HTTP 403 is reported accurately, a no-result response is not misreported as a refusal, and a different-origin failure is never attributed to arXiv.
