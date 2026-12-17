@@ -21,6 +21,8 @@ declare const UPDATE_URL: string;
 declare const STRICT_MIN_VERSION: string;
 declare const STRICT_MAX_VERSION: string;
 declare const TESTED_ZOTERO_VERSION: string;
+declare const INTAKE_PATH_PREFIX: string;
+declare const INTAKE_SOURCES_PATH: string;
 
 // zotero-types declares Zotero.HTTP as the interface _ZoteroTypes.HTTP and omits two of its
 // members; these declarations merge into that interface. Models zotero/zotero

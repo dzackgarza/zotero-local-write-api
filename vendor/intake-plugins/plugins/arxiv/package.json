@@ -1,0 +1,8 @@
+{
+  "name": "arxiv",
+  "version": "1.0.0",
+  "private": true,
+  "description": "arXiv identifier-to-BibTeX intake resolver",
+  "type": "module",
+  "main": "resolve.mjs"
+}

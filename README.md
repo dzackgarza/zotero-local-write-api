@@ -13,11 +13,15 @@ Zotero's local HTTP server must be enabled at `http://127.0.0.1:23119`. With the
 
 ## Endpoints
 
-Full request/response schemas for all endpoints (`GET /version`, `GET /openapi.yaml`, `POST /attach`, `POST /write` and its `operation` variants, one per entry of the `writeHandlers` table in `src/write.ts`) live in [`openapi.yaml`](./openapi.yaml), an OpenAPI 3.1 document.
+Full request/response schemas for all endpoints (`GET /version`, `GET /openapi.yaml`, `POST /attach`, `POST /write` and its `operation` variants, one per entry of the `writeHandlers` table in `src/write.ts`, plus the dynamic `/intake/*` routes) live in [`openapi.yaml`](./openapi.yaml), an OpenAPI 3.1 document.
 Paste it into [Swagger Editor](https://editor.swagger.io/) or any OpenAPI viewer to browse it.
 The running plugin also serves it at `GET /openapi.yaml`.
 
-`POST /write` and `POST /attach` optionally require `Authorization: Bearer <token>` — set the `extensions.zotero.localWriteAPI.token` preference to enable this.
+`GET /intake/sources` lists the identifier resolvers discovered from the vendored plugin repository at startup; each one is served as `GET /intake/<name>/<id>` and returns BibTeX with provenance.
+See [`vendor/intake-plugins/README.md`](./vendor/intake-plugins/README.md) for the independent plugin repository's protocol, and run `just intake zbmath 0139.24606` to invoke the same resolver from the CLI.
+Intake routes execute local scripts: they are not exposed by the tunnel template, and they obey the same bearer-token gate as the write endpoints.
+
+`POST /write`, `POST /attach` and the `/intake/*` routes optionally require `Authorization: Bearer <token>` — set the `extensions.zotero.localWriteAPI.token` preference to enable this.
 That is mandatory before exposing the API beyond loopback: [docs/gpt-action.md](./docs/gpt-action.md) walks through publishing it at a Cloudflare tunnel and importing it into a Custom GPT as an Action, with a systemd user service (`just tunnel-setup`, `just tunnel-install`) keeping the tunnel up.
 
 ## Examples

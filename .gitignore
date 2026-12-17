@@ -16,3 +16,4 @@ src/manifest.json
 schemathesis-report/
 *.har
 junit-*.xml
+dist/

@@ -1,0 +1,83 @@
+{
+  "schemaVersion": 1,
+  "name": "zotero-intake-plugins",
+  "version": "1.0.0",
+  "license": "MIT",
+  "files": [
+    "lib/common.mjs",
+    "plugins/arxiv/package.json",
+    "plugins/arxiv/resolve.mjs",
+    "plugins/crossref/package.json",
+    "plugins/crossref/resolve.mjs",
+    "plugins/doi/package.json",
+    "plugins/doi/resolve.mjs",
+    "plugins/isbn/package.json",
+    "plugins/isbn/resolve.mjs",
+    "plugins/numdam/package.json",
+    "plugins/numdam/resolve.mjs",
+    "plugins/zbmath/package.json",
+    "plugins/zbmath/resolve.mjs"
+  ],
+  "plugins": [
+    {
+      "id": "zbmath",
+      "name": "zbMATH Open",
+      "description": "Resolve a zbMATH Open AN number to the journal article's BibTeX.",
+      "version": "1.0.0",
+      "command": ["node", "plugins/zbmath/resolve.mjs"],
+      "inputPattern": "^(?:an:)?(?:[0-9]{4}\\.[0-9]{5}|[0-9]{1,9})$",
+      "example": "0139.24606",
+      "sourceUrlTemplate": "https://zbmath.org/?q=an%3A{id}"
+    },
+    {
+      "id": "numdam",
+      "name": "Numdam",
+      "description": "Resolve a Numdam item identifier or DOI to the record's BibTeX.",
+      "version": "1.0.0",
+      "command": ["node", "plugins/numdam/resolve.mjs"],
+      "inputPattern": "^(?:[0-9]{2}\\.[0-9]{4}/[^\\s]+|[A-Za-z0-9_.-]+)$",
+      "example": "10.5802/aif.1",
+      "sourceUrlTemplate": "https://www.numdam.org/item/{rawId}/"
+    },
+    {
+      "id": "doi",
+      "name": "DOI",
+      "description": "Resolve a DOI through doi.org content negotiation to BibTeX.",
+      "version": "1.0.0",
+      "command": ["node", "plugins/doi/resolve.mjs"],
+      "inputPattern": "^10\\.[0-9]{4,9}/\\S+$",
+      "example": "10.1007/BF01388432",
+      "sourceUrlTemplate": "https://doi.org/{id}"
+    },
+    {
+      "id": "isbn",
+      "name": "ISBN",
+      "description": "Resolve an ISBN through Open Library to a book BibTeX entry.",
+      "version": "1.0.0",
+      "command": ["node", "plugins/isbn/resolve.mjs"],
+      "inputPattern": "^(?:isbn:?\\s*)?(?:97[89][-\\s]?)?[0-9][-0-9\\s]{8,}[0-9Xx]$",
+      "example": "978-0-387-90244-9",
+      "sourceUrlTemplate": "https://openlibrary.org/isbn/{id}"
+    },
+    {
+      "id": "arxiv",
+      "name": "arXiv",
+      "description": "Resolve an arXiv ID through arxiv.org's BibTeX export.",
+      "version": "1.0.0",
+      "command": ["node", "plugins/arxiv/resolve.mjs"],
+      "inputPattern": "^(?:arxiv:)?(?:[0-9]{4}\\.[0-9]{4,5}|[a-z-]+(?:\\.[A-Z]{2})?/[0-9]{7})(?:v[0-9]+)?$",
+      "example": "2401.01234",
+      "sourceUrlTemplate": "https://arxiv.org/abs/{id}"
+    },
+    {
+      "id": "crossref",
+      "name": "CrossRef",
+      "description": "Resolve a DOI through the CrossRef works API to BibTeX.",
+      "version": "1.0.0",
+      "command": ["node", "plugins/crossref/resolve.mjs"],
+      "inputPattern": "^10\\.[0-9]{4,9}/\\S+$",
+      "example": "10.1007/BF01388432",
+      "sourceUrlTemplate": "https://doi.org/{id}"
+    }
+  ]
+}

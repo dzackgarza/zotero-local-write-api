@@ -151,6 +151,94 @@ paths:
             text/yaml:
               schema:
                 type: string
+  /intake/sources:
+    get:
+      operationId: intakeSources
+      summary: Discover the vendored identifier-to-BibTeX resolvers
+      description: >
+        Lists the plugin scripts discovered from the vendored plugin repository
+        at startup. Each id is usable as the `{plugin}` path parameter of
+        `/intake/{plugin}/{id}`. Intake routes execute local scripts: they are
+        included in the bearer-token gate when a token is set, and the tunnel
+        ingress template does not publish them by default.
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: The registered intake plugins.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IntakeSourcesResponse'
+        '401':
+          description: Missing or invalid bearer token (when the localWriteAPI.token pref is set).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /intake/{plugin}/{id}:
+    get:
+      operationId: intakeResolve
+      summary: Resolve an external identifier to BibTeX with a vendored plugin
+      description: >
+        Executes the discovered plugin script with the identifier as its final
+        CLI argument. The JSON envelope carries sourceUrl and fetchedAt for
+        provenance; `Accept: text/x-bibtex` selects the raw BibTeX entry
+        instead. URL-encode identifiers containing path separators, such as
+        DOIs.
+      parameters:
+        - name: plugin
+          in: path
+          required: true
+          schema:
+            $ref: '#/components/schemas/NonBlankString'
+        - name: id
+          in: path
+          required: true
+          schema:
+            $ref: '#/components/schemas/NonBlankString'
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: BibTeX resolved by the plugin.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IntakeSuccessResponse'
+            text/x-bibtex:
+              schema:
+                type: string
+        '400':
+          description: The identifier does not match the plugin's declared input pattern.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Missing or invalid bearer token (when the localWriteAPI.token pref is set).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: No plugin is registered with that name.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Unexpected server error.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '502':
+          description: The plugin could not be executed or did not produce a BibTeX entry.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
 components:
   schemas:
     # ── Common schemas ──────────────────────────────────────────────
@@ -237,6 +325,67 @@ components:
           type:
             - string
             - 'null'
+    # ── /intake responses ────────────────────────────────────────────
+    IntakeSource:
+      type: object
+      required:
+        - id
+        - name
+        - description
+        - version
+        - inputPattern
+        - endpoint
+        - sourceUrlTemplate
+      properties:
+        id:
+          $ref: '#/components/schemas/NonBlankString'
+        name:
+          type: string
+        description:
+          type: string
+        version:
+          type: string
+        inputPattern:
+          type: string
+          description: Case-insensitive regular expression the plugin accepts.
+        example:
+          type: string
+        endpoint:
+          type: string
+        sourceUrlTemplate:
+          type: string
+    IntakeSourcesResponse:
+      type: object
+      required:
+        - version
+        - sources
+      properties:
+        version:
+          type: string
+        sources:
+          type: array
+          items:
+            $ref: '#/components/schemas/IntakeSource'
+    IntakeSuccessResponse:
+      type: object
+      required:
+        - plugin
+        - id
+        - bibtex
+        - sourceUrl
+        - fetchedAt
+      properties:
+        plugin:
+          $ref: '#/components/schemas/NonBlankString'
+        id:
+          type: string
+        bibtex:
+          type: string
+        sourceUrl:
+          type: string
+        fetchedAt:
+          type: string
+          format: date-time
     # ── /version response ───────────────────────────────────────────
     VersionResponse:
       type: object
@@ -276,12 +425,18 @@ components:
             - attach
             - write
             - version
+            - intake
+            - intake_sources
           properties:
             attach:
               type: string
             write:
               type: string
             version:
+              type: string
+            intake:
+              type: string
+            intake_sources:
               type: string
         compatibility:
           type: object
@@ -321,6 +476,8 @@ components:
               - import_bibtex_existing
               - title_search
               - local_attachment_paths
+              - intake_sources
+              - intake_resolve
         translators_ready:
           type: boolean
           description: Whether Zotero has loaded its translators. Imports, URL resolution and identifier lookups fail until it is true; a client that has just started Zotero waits for it.

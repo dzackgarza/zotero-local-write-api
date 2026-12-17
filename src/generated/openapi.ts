@@ -78,6 +78,46 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/intake/sources": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Discover the vendored identifier-to-BibTeX resolvers
+     * @description Lists the plugin scripts discovered from the vendored plugin repository at startup. Each id is usable as the `{plugin}` path parameter of `/intake/{plugin}/{id}`. Intake routes execute local scripts: they are included in the bearer-token gate when a token is set, and the tunnel ingress template does not publish them by default.
+     */
+    get: operations["intakeSources"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/intake/{plugin}/{id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Resolve an external identifier to BibTeX with a vendored plugin
+     * @description Executes the discovered plugin script with the identifier as its final CLI argument. The JSON envelope carries sourceUrl and fetchedAt for provenance; `Accept: text/x-bibtex` selects the raw BibTeX entry instead. URL-encode identifiers containing path separators, such as DOIs.
+     */
+    get: operations["intakeResolve"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -117,6 +157,29 @@ export interface components {
       collection_name: string;
       parent_key: string | null;
     };
+    IntakeSource: {
+      id: components["schemas"]["NonBlankString"];
+      name: string;
+      description: string;
+      version: string;
+      /** @description Case-insensitive regular expression the plugin accepts. */
+      inputPattern: string;
+      example?: string;
+      endpoint: string;
+      sourceUrlTemplate: string;
+    };
+    IntakeSourcesResponse: {
+      version: string;
+      sources: components["schemas"]["IntakeSource"][];
+    };
+    IntakeSuccessResponse: {
+      plugin: components["schemas"]["NonBlankString"];
+      id: string;
+      bibtex: string;
+      sourceUrl: string;
+      /** Format: date-time */
+      fetchedAt: string;
+    };
     VersionResponse: {
       /** @constant */
       success: true;
@@ -133,6 +196,8 @@ export interface components {
         attach: string;
         write: string;
         version: string;
+        intake: string;
+        intake_sources: string;
       };
       compatibility: {
         strict_min_version: string;
@@ -160,6 +225,8 @@ export interface components {
         | "import_bibtex_existing"
         | "title_search"
         | "local_attachment_paths"
+        | "intake_sources"
+        | "intake_resolve"
       )[];
       /** @description Whether Zotero has loaded its translators. Imports, URL resolution and identifier lookups fail until it is true; a client that has just started Zotero waits for it. */
       translators_ready: boolean;
@@ -1605,6 +1672,104 @@ export interface operations {
         };
         content: {
           "text/yaml": string;
+        };
+      };
+    };
+  };
+  intakeSources: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The registered intake plugins. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["IntakeSourcesResponse"];
+        };
+      };
+      /** @description Missing or invalid bearer token (when the localWriteAPI.token pref is set). */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  intakeResolve: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        plugin: components["schemas"]["NonBlankString"];
+        id: components["schemas"]["NonBlankString"];
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description BibTeX resolved by the plugin. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["IntakeSuccessResponse"];
+          "text/x-bibtex": string;
+        };
+      };
+      /** @description The identifier does not match the plugin's declared input pattern. */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Missing or invalid bearer token (when the localWriteAPI.token pref is set). */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description No plugin is registered with that name. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Unexpected server error. */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description The plugin could not be executed or did not produce a BibTeX entry. */
+      502: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
         };
       };
     };

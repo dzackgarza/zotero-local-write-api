@@ -17,6 +17,8 @@ endpoints:
   write: /write
   version: /version
   openapi: /openapi.yaml
+  intake: /intake
+  intake_sources: /intake/sources
 fulltext_attach:
   allowed_dirs:
     - /tmp

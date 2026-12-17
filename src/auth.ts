@@ -1,8 +1,8 @@
 import { type EndpointRequest, type EndpointResult, errorResult } from "./responses";
 
-// Optional bearer-token auth for the write surface. With the token pref unset
-// the API keeps its historical loopback-only, no-auth behavior. Setting the
-// pref is REQUIRED before exposing these endpoints through a tunnel (see
+// Optional bearer-token auth for the write and intake surfaces. With the token
+// pref unset the API keeps its historical loopback-only, no-auth behavior.
+// Setting the pref is REQUIRED before exposing these endpoints through a tunnel (see
 // docs/gpt-action.md): a Custom GPT Action then sends the token as
 // "Authorization: Bearer <token>", the one credential the GPT builder supports.
 //

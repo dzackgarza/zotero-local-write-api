@@ -1,5 +1,11 @@
 import { handleAttachRequest } from "./attach";
 import { bearerAuthFailure, PUBLIC_BASE_URL_PREF, TOKEN_PREF } from "./auth";
+import {
+  loadIntakeManifest,
+  registerIntakeEndpoints,
+  stageIntakePlugins,
+  unregisterIntakeEndpoints,
+} from "./intake";
 import { eraseAbandonedPdf } from "./pdf-recognition";
 import {
   type EndpointConstructor,
@@ -17,6 +23,7 @@ let AttachEndpoint: EndpointConstructor | undefined;
 let WriteEndpoint: EndpointConstructor | undefined;
 let VersionEndpoint: EndpointConstructor | undefined;
 let OpenApiEndpoint: EndpointConstructor | undefined;
+let intakePaths: string[] = [];
 let PLUGIN_CAPABILITIES = [
   "attach",
   "attach_bytes",
@@ -41,11 +48,13 @@ let PLUGIN_CAPABILITIES = [
   "citation_key_lookup",
   "collection_items",
   "saved_search_items",
+  "intake_sources",
+  "intake_resolve",
 ];
 
 // The request path of each endpoint the add-on registers.
 function endpointPaths(): string[] {
-  return [FULLTEXT_ATTACH_PATH, LOCAL_WRITE_PATH, VERSION_PATH, OPENAPI_PATH];
+  return [FULLTEXT_ATTACH_PATH, LOCAL_WRITE_PATH, VERSION_PATH, OPENAPI_PATH, ...intakePaths];
 }
 
 function pluginVersionPayload(): JsonPayload {
@@ -71,6 +80,8 @@ function endpointsPayload(): JsonPayload {
     write: LOCAL_WRITE_PATH,
     version: VERSION_PATH,
     openapi: OPENAPI_PATH,
+    intake: INTAKE_PATH_PREFIX,
+    intake_sources: INTAKE_SOURCES_PATH,
   };
 }
 
@@ -168,12 +179,12 @@ async function startup({
   let published = typeof publicPref === "string" && publicPref !== "";
   log(
     authEnabled
-      ? "Bearer auth ENABLED for /write and /attach (token pref set)"
+      ? "Bearer auth ENABLED for /write, /attach and /intake/* (token pref set)"
       : published
-        ? "Bearer auth REQUIRED but no token pref set: /write and /attach are " +
+        ? "Bearer auth REQUIRED but no token pref set: /write, /attach and /intake/* are " +
           "refused because publicBaseURL publishes them beyond loopback. " +
           "Use Tools > Local Write API: Set Bearer Token… in Zotero to recover."
-        : "Bearer auth DISABLED: /write and /attach are unauthenticated " +
+        : "Bearer auth DISABLED: /write, /attach and /intake/* are unauthenticated " +
           "(loopback-only default). Do not expose beyond loopback in this state.",
   );
 
@@ -242,13 +253,27 @@ async function startup({
   log("Registered " + LOCAL_WRITE_PATH + " endpoint");
   log("Registered " + VERSION_PATH + " endpoint");
   log("Registered " + OPENAPI_PATH + " endpoint");
+
+  // Plugin discovery is a startup step: the manifest bundled in the XPI is
+  // validated here, its declared files are materialized into the profile, and
+  // one /intake/<id>/:id route is registered for every discovered resolver.
+  try {
+    let pluginsDirURI = pluginRootURI + "intake-plugins/";
+    let manifest = await loadIntakeManifest(pluginsDirURI);
+    let targetDir = Zotero.getProfileDirectory().path + "/local-write-api/intake-plugins";
+    await stageIntakePlugins(pluginsDirURI, manifest, targetDir);
+    intakePaths = registerIntakeEndpoints(manifest, targetDir);
+    log("Registered " + String(manifest.plugins.length) + " intake endpoints and " + INTAKE_SOURCES_PATH);
+  } catch (error) {
+    log("Intake endpoints could not be registered: " + String(error));
+  }
 }
 
 const MENU_ID = "local-write-api-set-token";
 const MENU_SEPARATOR_ID = "local-write-api-separator";
 
 // Recovery mechanism for issue #30: when publicBaseURL is set but the token pref
-// is missing, bearerAuthFailure denies every /write and /attach request (including
+// is missing, bearerAuthFailure denies every /write, /attach and /intake/* request (including
 // run_javascript, the only in-band way to change prefs). This function restores a
 // valid configuration by setting a token WITHOUT going through the denied HTTP
 // surface. It is exposed on Zotero.LocalWriteAPI so the Tools-menu action and
@@ -333,7 +358,7 @@ function openTokenPrompt(window: Window): void {
   let statusText = status.published
     ? hasToken
       ? "Published and token-protected."
-      : "Published with NO token: /write and /attach are refusing requests (lockout)."
+      : "Published with NO token: /write, /attach and /intake/* are refusing requests (lockout)."
     : hasToken
       ? "Not published (loopback). Token is set."
       : "Not published (loopback). No token set.";
@@ -359,7 +384,7 @@ function openTokenPrompt(window: Window): void {
       let confirmClear = promptService.confirm(
         window as unknown as mozIDOMWindowProxy,
         "Clear token while published?",
-        "publicBaseURL is set. Clearing the token will make /write and /attach refuse all requests until a token is set again. This preserves the security guard but locks out API writes.\n\nClear the token anyway?",
+        "publicBaseURL is set. Clearing the token will make /write, /attach and /intake/* refuse all requests until a token is set again. This preserves the security guard but locks out API writes.\n\nClear the token anyway?",
       );
       if (!confirmClear) {
         return;
@@ -375,13 +400,13 @@ function openTokenPrompt(window: Window): void {
     promptService.alert(
       window as unknown as mozIDOMWindowProxy,
       "Local Write API still locked",
-      "publicBaseURL is set but no token is configured. /write and /attach will refuse requests. Use this menu again to set a token and restore access.",
+      "publicBaseURL is set but no token is configured. /write, /attach and /intake/* will refuse requests. Use this menu again to set a token and restore access.",
     );
   } else if (after.published && after.tokenSet) {
     promptService.alert(
       window as unknown as mozIDOMWindowProxy,
       "Local Write API access restored",
-      "Token is set. Authenticated /write and /attach requests can now proceed.",
+      "Token is set. Authenticated /write, /attach and /intake/* requests can now proceed.",
     );
   } else {
     promptService.alert(
@@ -416,6 +441,8 @@ function unregisterEndpoints(): void {
   for (let path of endpointPaths()) {
     Reflect.deleteProperty(Zotero.Server.Endpoints, path);
   }
+  unregisterIntakeEndpoints();
+  intakePaths = [];
   AttachEndpoint = undefined;
   WriteEndpoint = undefined;
   VersionEndpoint = undefined;

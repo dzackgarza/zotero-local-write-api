@@ -33,6 +33,23 @@ version:
 typecheck:
     bun tsc --noEmit
 
+INTAKE_PLUGINS_REPO := env_var_or_default("INTAKE_PLUGINS_REPO", "https://github.com/dzackgarza/zotero-intake-plugins.git")
+
+[doc("Stage the vendored identifier-to-BibTeX plugin repository into dist/")]
+[private]
+vendor-plugins:
+    uv run build.py --vendor-only
+
+[doc("Resolve an identifier with a vendored plugin and print BibTeX on stdout")]
+[private]
+intake source id:
+    python3 scripts/intake_cli.py "{{source}}" "{{id}}"
+
+[doc("Pull the latest vendored intake plugins from the upstream plugin repository")]
+intake-plugins-update:
+    git subtree pull --prefix=vendor/intake-plugins "{{INTAKE_PLUGINS_REPO}}" main --squash
+    just vendor-plugins
+
 [doc("Compile TypeScript and build the XPI (does not bump version or release).")]
 [private]
 build:

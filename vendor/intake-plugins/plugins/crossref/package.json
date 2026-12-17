@@ -1,0 +1,8 @@
+{
+  "name": "crossref",
+  "version": "1.0.0",
+  "private": true,
+  "description": "CrossRef identifier-to-BibTeX intake resolver",
+  "type": "module",
+  "main": "resolve.mjs"
+}
