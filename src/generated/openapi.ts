@@ -229,7 +229,10 @@ export interface components {
       | components["schemas"]["ImportFromUrlRequest"]
       | components["schemas"]["ResolveUrlRequest"]
       | components["schemas"]["FindItemsByTitleRequest"]
-      | components["schemas"]["GetItemChildrenRequest"];
+      | components["schemas"]["GetItemChildrenRequest"]
+      | components["schemas"]["FindItemsByCitationKeyRequest"]
+      | components["schemas"]["GetCollectionItemsRequest"]
+      | components["schemas"]["GetSavedSearchItemsRequest"];
     SyncRequest: {
       /**
        * @description discriminator enum property added by openapi-typescript
@@ -558,7 +561,10 @@ export interface components {
       | components["schemas"]["ImportFromUrlSuccess"]
       | components["schemas"]["ResolveUrlSuccess"]
       | components["schemas"]["FindItemsByTitleSuccess"]
-      | components["schemas"]["GetItemChildrenSuccess"];
+      | components["schemas"]["GetItemChildrenSuccess"]
+      | components["schemas"]["FindItemsByCitationKeySuccess"]
+      | components["schemas"]["GetCollectionItemsSuccess"]
+      | components["schemas"]["GetSavedSearchItemsSuccess"];
     SyncSuccess: components["schemas"]["SuccessEnvelope"] & {
       /** @constant */
       operation?: "sync";
@@ -1199,6 +1205,38 @@ export interface components {
         remediation: components["schemas"]["SourceRemediation"];
       };
     };
+    /** @description Find items in the user library whose citation key equals citation_key. Returns full item JSON for every match (no pagination). When Better BibTeX is installed, keys are compared against the Better BibTeX citation key; otherwise against Zotero's citationKey field. Servers that support this operation list citation_key_lookup in /version capabilities. */
+    FindItemsByCitationKeyRequest: {
+      /**
+       * @description discriminator enum property added by openapi-typescript
+       * @enum {string}
+       */
+      operation: "find_items_by_citation_key";
+      citation_key: components["schemas"]["NonBlankString"];
+    };
+    /** @description Return full item JSON for every item in a collection (no pagination). When include_subcollections is true (default), items from descendant collections are included; each item appears once. Trashed items and trashed descendant collections are excluded. */
+    GetCollectionItemsRequest: {
+      /**
+       * @description discriminator enum property added by openapi-typescript
+       * @enum {string}
+       */
+      operation: "get_collection_items";
+      collection_key: components["schemas"]["CollectionKey"];
+      /**
+       * @description Include items from subcollections recursively. Defaults to true.
+       * @default true
+       */
+      include_subcollections?: boolean;
+    };
+    /** @description Return full item JSON for every item matched by a saved search (no pagination). The saved search is executed; this does not return the search definition. */
+    GetSavedSearchItemsRequest: {
+      /**
+       * @description discriminator enum property added by openapi-typescript
+       * @enum {string}
+       */
+      operation: "get_saved_search_items";
+      search_key: components["schemas"]["NonBlankString"];
+    };
     /** @description Find the top-level regular items in the user library whose title contains title. Trashed items, attachments and notes are not answers. Servers that support this operation list title_search in /version capabilities. */
     FindItemsByTitleRequest: {
       /**
@@ -1270,6 +1308,63 @@ export interface components {
        * @enum {string}
        */
       operation: "get_item_children";
+    };
+    /** @description Full Zotero item JSON as returned by item.toJSON(), with citation_key added. Includes item fields, tags, collections, relations and other Zotero item properties. No pagination. */
+    FullItem: {
+      key: components["schemas"]["ItemKey"];
+      itemType: string;
+      /** @description The item's citation key (Better BibTeX citation key when available, otherwise Zotero's citationKey field; may be empty). */
+      citation_key: string;
+    } & {
+      [key: string]: unknown;
+    };
+    FindItemsByCitationKeySuccess: components["schemas"]["SuccessEnvelope"] & {
+      /** @constant */
+      operation?: "find_items_by_citation_key";
+      details?: {
+        citation_key: string;
+        match_count: number;
+        items: components["schemas"]["FullItem"][];
+      };
+    } & {
+      /**
+       * @description discriminator enum property added by openapi-typescript
+       * @enum {string}
+       */
+      operation: "find_items_by_citation_key";
+    };
+    GetCollectionItemsSuccess: components["schemas"]["SuccessEnvelope"] & {
+      /** @constant */
+      operation?: "get_collection_items";
+      details?: {
+        collection_key: components["schemas"]["CollectionKey"];
+        collection_name: string;
+        include_subcollections: boolean;
+        item_count: number;
+        items: components["schemas"]["FullItem"][];
+      };
+    } & {
+      /**
+       * @description discriminator enum property added by openapi-typescript
+       * @enum {string}
+       */
+      operation: "get_collection_items";
+    };
+    GetSavedSearchItemsSuccess: components["schemas"]["SuccessEnvelope"] & {
+      /** @constant */
+      operation?: "get_saved_search_items";
+      details?: {
+        search_key: string;
+        search_name: string;
+        item_count: number;
+        items: components["schemas"]["FullItem"][];
+      };
+    } & {
+      /**
+       * @description discriminator enum property added by openapi-typescript
+       * @enum {string}
+       */
+      operation: "get_saved_search_items";
     };
     /** @description The attachment file exists on the machine that runs Zotero. */
     AttachmentFileOnDisk: {

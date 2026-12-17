@@ -17,8 +17,11 @@ import {
   handleAttachNote,
   handleAttachURL,
   handleCreateItem,
+  handleFindItemsByCitationKey,
   handleFindItemsByTitle,
+  handleGetCollectionItems,
   handleGetItemChildren,
+  handleGetSavedSearchItems,
   handleRelinkAttachmentFile,
   handleReplaceItemJSON,
   handleRestoreItem,
@@ -115,6 +118,9 @@ let writeHandlers: Record<string, WriteHandler> = {
   resolve_url: handleResolveUrl,
   find_items_by_title: handleFindItemsByTitle,
   get_item_children: handleGetItemChildren,
+  find_items_by_citation_key: handleFindItemsByCitationKey,
+  get_collection_items: handleGetCollectionItems,
+  get_saved_search_items: handleGetSavedSearchItems,
 };
 
 async function runWrite(data: RequestData) {

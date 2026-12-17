@@ -2,8 +2,10 @@ import { badRequest, conflict } from "./errors";
 import type { components } from "./generated/openapi";
 import {
   citationKey,
+  citationKeyReadOnly,
   getUserCollectionOrThrow,
   getUserItemOrThrow,
+  getUserSearchOrThrow,
   userLibraryID,
 } from "./library";
 import {
@@ -239,6 +241,7 @@ export async function handleUpdateAttachmentTitle(data: RequestData) {
 }
 
 type TitleMatch = components["schemas"]["TitleMatch"];
+type FullItem = components["schemas"]["FullItem"];
 type AttachmentChild = components["schemas"]["AttachmentChild"];
 type AttachmentFile = components["schemas"]["AttachmentFile"];
 type NoteChild = components["schemas"]["NoteChild"];
@@ -251,6 +254,24 @@ function titleMatch(item: Zotero.Item): TitleMatch {
     title: item.getField("title"),
     date: item.getField("date"),
   };
+}
+
+export async function fullItem(item: Zotero.Item): Promise<FullItem> {
+  let raw = item.toJSON() as unknown as Record<string, unknown>;
+  return {
+    ...(raw as unknown as FullItem),
+    citation_key: await citationKeyReadOnly(item),
+  };
+}
+
+async function fullItems(items: Zotero.Item[]): Promise<FullItem[]> {
+  return Promise.all(items.map(fullItem));
+}
+
+function compareItemKeys(a: Zotero.Item, b: Zotero.Item): number {
+  if (a.key < b.key) return -1;
+  if (a.key > b.key) return 1;
+  return 0;
 }
 
 // Zotero's "title" condition also matches attachments and notes, whose title
@@ -318,5 +339,90 @@ export async function handleGetItemChildren(data: RequestData) {
     parent_item_key: itemKey,
     child_count: children.length,
     children: children,
+  });
+}
+
+function asBoolean(value: unknown, fieldName: string): boolean {
+  if (typeof value === "boolean") {
+    return value;
+  }
+  if (value === undefined) {
+    return true;
+  }
+  throw badRequest(fieldName + " must be a boolean");
+}
+
+async function itemsInCollection(collection: Zotero.Collection, recursive: boolean): Promise<Zotero.Item[]> {
+  let seen = new Set<number>();
+  let items: Zotero.Item[] = [];
+  function addItems(collectionItems: Zotero.Item[]) {
+    for (let item of collectionItems) {
+      if (item.deleted || seen.has(item.id)) {
+        continue;
+      }
+      seen.add(item.id);
+      items.push(item);
+    }
+  }
+  addItems(collection.getChildItems(false, false));
+  if (recursive) {
+    for (let descendant of collection.getDescendents(false, "collection", false)) {
+      let descendantCollection = Zotero.Collections.getByLibraryAndKey(userLibraryID(), descendant.key);
+      if (descendantCollection !== false) {
+        addItems(descendantCollection.getChildItems(false, false));
+      }
+    }
+  }
+  items.sort(compareItemKeys);
+  return items;
+}
+
+export async function handleGetCollectionItems(data: RequestData) {
+  let collectionKey = requireNonEmptyString(data.collection_key, "collection_key");
+  let includeSubcollections = asBoolean(data.include_subcollections, "include_subcollections");
+  let collection = await getUserCollectionOrThrow(collectionKey);
+  let items = await itemsInCollection(collection, includeSubcollections);
+  return successResult("get_collection_items", {
+    collection_key: collectionKey,
+    collection_name: collection.name,
+    include_subcollections: includeSubcollections,
+    item_count: items.length,
+    items: await fullItems(items),
+  });
+}
+
+export async function handleGetSavedSearchItems(data: RequestData) {
+  let searchKey = requireNonEmptyString(data.search_key, "search_key");
+  let search = await getUserSearchOrThrow(searchKey);
+  let ids = await search.search();
+  let items = Zotero.Items.get(ids)
+    .filter((item) => !item.deleted)
+    .sort(compareItemKeys);
+  return successResult("get_saved_search_items", {
+    search_key: searchKey,
+    search_name: search.name,
+    item_count: items.length,
+    items: await fullItems(items),
+  });
+}
+
+export async function handleFindItemsByCitationKey(data: RequestData) {
+  let citationKeyValue = requireNonEmptyString(data.citation_key, "citation_key");
+  let all = await Zotero.Items.getAll(userLibraryID(), false, false, false);
+  let matches: Zotero.Item[] = [];
+  for (let item of all) {
+    if (item.deleted) {
+      continue;
+    }
+    let key = await citationKeyReadOnly(item);
+    if (key === citationKeyValue) {
+      matches.push(item);
+    }
+  }
+  matches.sort(compareItemKeys);
+  return successResult("find_items_by_citation_key", {
+    citation_key: citationKeyValue,
+    match_count: matches.length,
+    items: await fullItems(matches),
   });
 }

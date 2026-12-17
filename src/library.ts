@@ -12,6 +12,14 @@ type BetterBibTeXApi = {
   KeyManager: { update(item: Zotero.Item): Zotero.Item | undefined };
 };
 
+async function readCitationKeyValue(item: Zotero.Item): Promise<string> {
+  let betterBibTeX = (Zotero as typeof Zotero & { BetterBibTeX?: BetterBibTeXApi }).BetterBibTeX;
+  if (betterBibTeX !== undefined) {
+    await betterBibTeX.ready;
+  }
+  return item.getField("citationKey");
+}
+
 export async function citationKey(item: Zotero.Item): Promise<string> {
   let betterBibTeX = (Zotero as typeof Zotero & { BetterBibTeX?: BetterBibTeXApi }).BetterBibTeX;
   if (betterBibTeX !== undefined) {
@@ -21,6 +29,10 @@ export async function citationKey(item: Zotero.Item): Promise<string> {
     }
   }
   return item.getField("citationKey");
+}
+
+export async function citationKeyReadOnly(item: Zotero.Item): Promise<string> {
+  return readCitationKeyValue(item);
 }
 
 export async function citationKeys(items: Zotero.Item[]): Promise<string[]> {
@@ -49,6 +61,14 @@ export async function getUserCollectionOrThrow(collectionKey: string) {
     throw notFound("Collection not found: " + collectionKey);
   }
   return collection;
+}
+
+export async function getUserSearchOrThrow(searchKey: string) {
+  let search = Zotero.Searches.getByLibraryAndKey(userLibraryID(), searchKey);
+  if (search === false) {
+    throw notFound("Saved search not found: " + searchKey);
+  }
+  return search;
 }
 
 export function collectionKeyForID(collectionID: number): string {

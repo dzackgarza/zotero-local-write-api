@@ -446,6 +446,9 @@ components:
         - $ref: '#/components/schemas/ResolveUrlRequest'
         - $ref: '#/components/schemas/FindItemsByTitleRequest'
         - $ref: '#/components/schemas/GetItemChildrenRequest'
+        - $ref: '#/components/schemas/FindItemsByCitationKeyRequest'
+        - $ref: '#/components/schemas/GetCollectionItemsRequest'
+        - $ref: '#/components/schemas/GetSavedSearchItemsRequest'
       discriminator:
         propertyName: operation
         mapping:
@@ -485,6 +488,9 @@ components:
           resolve_url: '#/components/schemas/ResolveUrlRequest'
           find_items_by_title: '#/components/schemas/FindItemsByTitleRequest'
           get_item_children: '#/components/schemas/GetItemChildrenRequest'
+          find_items_by_citation_key: '#/components/schemas/FindItemsByCitationKeyRequest'
+          get_collection_items: '#/components/schemas/GetCollectionItemsRequest'
+          get_saved_search_items: '#/components/schemas/GetSavedSearchItemsRequest'
     # ── Request schemas (one per operation) ────────────────────────
     SyncRequest:
       type: object
@@ -920,6 +926,9 @@ components:
         - $ref: '#/components/schemas/ResolveUrlSuccess'
         - $ref: '#/components/schemas/FindItemsByTitleSuccess'
         - $ref: '#/components/schemas/GetItemChildrenSuccess'
+        - $ref: '#/components/schemas/FindItemsByCitationKeySuccess'
+        - $ref: '#/components/schemas/GetCollectionItemsSuccess'
+        - $ref: '#/components/schemas/GetSavedSearchItemsSuccess'
       discriminator:
         propertyName: operation
         mapping:
@@ -959,6 +968,9 @@ components:
           resolve_url: '#/components/schemas/ResolveUrlSuccess'
           find_items_by_title: '#/components/schemas/FindItemsByTitleSuccess'
           get_item_children: '#/components/schemas/GetItemChildrenSuccess'
+          find_items_by_citation_key: '#/components/schemas/FindItemsByCitationKeySuccess'
+          get_collection_items: '#/components/schemas/GetCollectionItemsSuccess'
+          get_saved_search_items: '#/components/schemas/GetSavedSearchItemsSuccess'
     # ── Success schemas (one per operation) ────────────────────────
     SyncSuccess:
       allOf:
@@ -2016,6 +2028,43 @@ components:
                     $ref: '#/components/schemas/ImportFromUrlAttempt'
                 remediation:
                   $ref: '#/components/schemas/SourceRemediation'
+    FindItemsByCitationKeyRequest:
+      type: object
+      description: Find items in the user library whose citation key equals citation_key. Returns full item JSON for every match (no pagination). When Better BibTeX is installed, keys are compared against the Better BibTeX citation key; otherwise against Zotero's citationKey field. Servers that support this operation list citation_key_lookup in /version capabilities.
+      required:
+        - operation
+        - citation_key
+      properties:
+        operation:
+          const: find_items_by_citation_key
+        citation_key:
+          $ref: '#/components/schemas/NonBlankString'
+    GetCollectionItemsRequest:
+      type: object
+      description: Return full item JSON for every item in a collection (no pagination). When include_subcollections is true (default), items from descendant collections are included; each item appears once. Trashed items and trashed descendant collections are excluded.
+      required:
+        - operation
+        - collection_key
+      properties:
+        operation:
+          const: get_collection_items
+        collection_key:
+          $ref: '#/components/schemas/CollectionKey'
+        include_subcollections:
+          type: boolean
+          default: true
+          description: Include items from subcollections recursively. Defaults to true.
+    GetSavedSearchItemsRequest:
+      type: object
+      description: Return full item JSON for every item matched by a saved search (no pagination). The saved search is executed; this does not return the search definition.
+      required:
+        - operation
+        - search_key
+      properties:
+        operation:
+          const: get_saved_search_items
+        search_key:
+          $ref: '#/components/schemas/NonBlankString'
     FindItemsByTitleRequest:
       type: object
       description: Find the top-level regular items in the user library whose title contains title. Trashed items, attachments and notes are not answers. Servers that support this operation list title_search in /version capabilities.
@@ -2132,6 +2181,100 @@ components:
                       mapping:
                         attachment: '#/components/schemas/AttachmentChild'
                         note: '#/components/schemas/NoteChild'
+      unevaluatedProperties: false
+    FullItem:
+      type: object
+      description: Full Zotero item JSON as returned by item.toJSON(), with citation_key added. Includes item fields, tags, collections, relations and other Zotero item properties. No pagination.
+      required:
+        - key
+        - itemType
+        - citation_key
+      properties:
+        key:
+          $ref: '#/components/schemas/ItemKey'
+        itemType:
+          type: string
+        citation_key:
+          type: string
+          description: The item's citation key (Better BibTeX citation key when available, otherwise Zotero's citationKey field; may be empty).
+      additionalProperties: true
+    FindItemsByCitationKeySuccess:
+      allOf:
+        - $ref: '#/components/schemas/SuccessEnvelope'
+        - type: object
+          properties:
+            operation:
+              const: find_items_by_citation_key
+            details:
+              type: object
+              required:
+                - citation_key
+                - match_count
+                - items
+              properties:
+                citation_key:
+                  type: string
+                match_count:
+                  type: integer
+                items:
+                  type: array
+                  items:
+                    $ref: '#/components/schemas/FullItem'
+      unevaluatedProperties: false
+    GetCollectionItemsSuccess:
+      allOf:
+        - $ref: '#/components/schemas/SuccessEnvelope'
+        - type: object
+          properties:
+            operation:
+              const: get_collection_items
+            details:
+              type: object
+              required:
+                - collection_key
+                - collection_name
+                - include_subcollections
+                - item_count
+                - items
+              properties:
+                collection_key:
+                  $ref: '#/components/schemas/CollectionKey'
+                collection_name:
+                  type: string
+                include_subcollections:
+                  type: boolean
+                item_count:
+                  type: integer
+                items:
+                  type: array
+                  items:
+                    $ref: '#/components/schemas/FullItem'
+      unevaluatedProperties: false
+    GetSavedSearchItemsSuccess:
+      allOf:
+        - $ref: '#/components/schemas/SuccessEnvelope'
+        - type: object
+          properties:
+            operation:
+              const: get_saved_search_items
+            details:
+              type: object
+              required:
+                - search_key
+                - search_name
+                - item_count
+                - items
+              properties:
+                search_key:
+                  type: string
+                search_name:
+                  type: string
+                item_count:
+                  type: integer
+                items:
+                  type: array
+                  items:
+                    $ref: '#/components/schemas/FullItem'
       unevaluatedProperties: false
     AttachmentFileOnDisk:
       type: object

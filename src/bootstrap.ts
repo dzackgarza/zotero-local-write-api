@@ -38,6 +38,9 @@ let PLUGIN_CAPABILITIES = [
   "import_bibtex_existing",
   "title_search",
   "local_attachment_paths",
+  "citation_key_lookup",
+  "collection_items",
+  "saved_search_items",
 ];
 
 // The request path of each endpoint the add-on registers.
