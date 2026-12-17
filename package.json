@@ -24,7 +24,8 @@
     "identifier-failures:live": "bun test --timeout 180000 ./tests/live/identifier-failures.live.ts",
     "write-error:live": "bun test ./tests/live/write-error-envelope.live.ts",
     "import-from-url:live": "bun test --timeout 180000 ./tests/live/import-methods.live.ts ./tests/live/import-fallback.live.ts ./tests/live/resolve-url.live.ts ./tests/live/sync-hold.live.ts",
-    "item-lookup:live": "bun test ./tests/live/item-lookup.live.ts"
+    "item-lookup:live": "bun test ./tests/live/item-lookup.live.ts",
+    "auth-recovery:live": "bun test --timeout 30000 ./tests/live/auth-recovery.live.ts"
   },
   "type": "module",
   "dependencies": {
