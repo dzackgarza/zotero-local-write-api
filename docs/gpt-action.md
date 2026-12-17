@@ -106,4 +106,18 @@ just tunnel-uninstall  # stop + disable the unit (tunnel and DNS survive)
 Token rotation: mint a new token, update the Zotero pref and `~/.envrc`, then update the key in the GPT's Action auth.
 No service restart needed — the plugin reads the pref per request.
 
+### Recovery from a lockout (published without a token)
+
+If `publicBaseURL` is set and the token pref is missing or cleared, the plugin refuses every `/write` and `/attach` request (401). This is intentional (#25/#30): it prevents an unauthenticated write surface from being exposed through a tunnel. Because `run_javascript` is a `/write` operation, the API cannot repair this state itself.
+
+Recover locally inside Zotero (no tunnel/authenticated API required):
+
+1. In Zotero, open **Tools → Local Write API: Set Bearer Token…**.
+2. Enter the bearer token (or a new one) and confirm.
+3. The add-on sets `extensions.zotero.localWriteAPI.token` directly in the running profile. Authenticated `/write` and `/attach` requests work immediately; no restart is needed.
+
+If you intentionally want to take the surface fully local/unpublished instead, stop the tunnel (`systemctl --user stop zotero-write-tunnel.service`) and clear `extensions.zotero.localWriteAPI.publicBaseURL` in the Config Editor. Only after ingress is withdrawn is it safe to leave the token unset.
+
+Do **not** "recover" by clearing `publicBaseURL` while a tunnel is still forwarding to `127.0.0.1:23119` — that would remove the publication guard while ingress may still exist.
+
 Teardown beyond the unit: `cloudflared tunnel delete zotero-write` and remove the `zotero-write` CNAME in the Cloudflare dashboard.

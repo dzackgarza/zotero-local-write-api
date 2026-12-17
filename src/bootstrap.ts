@@ -168,10 +168,20 @@ async function startup({
       ? "Bearer auth ENABLED for /write and /attach (token pref set)"
       : published
         ? "Bearer auth REQUIRED but no token pref set: /write and /attach are " +
-          "refused because publicBaseURL publishes them beyond loopback."
+          "refused because publicBaseURL publishes them beyond loopback. " +
+          "Use Tools > Local Write API: Set Bearer Token… in Zotero to recover."
         : "Bearer auth DISABLED: /write and /attach are unauthenticated " +
           "(loopback-only default). Do not expose beyond loopback in this state.",
   );
+
+  installRecoveryApi();
+  for (let win of Zotero.getMainWindows()) {
+    try {
+      addAuthRecoveryMenu(win as unknown as Window);
+    } catch (error) {
+      log("Failed to add recovery menu to existing window: " + String(error));
+    }
+  }
 
   AttachEndpoint = function () {};
   AttachEndpoint.prototype = {
@@ -231,14 +241,170 @@ async function startup({
   log("Registered " + OPENAPI_PATH + " endpoint");
 }
 
-// eslint-disable-next-line @typescript-eslint/no-unused-vars
-function onMainWindowLoad({ window: _window }: { window: Window }): void {
-  // No window modifications needed
+const MENU_ID = "local-write-api-set-token";
+const MENU_SEPARATOR_ID = "local-write-api-separator";
+
+// Recovery mechanism for issue #30: when publicBaseURL is set but the token pref
+// is missing, bearerAuthFailure denies every /write and /attach request (including
+// run_javascript, the only in-band way to change prefs). This function restores a
+// valid configuration by setting a token WITHOUT going through the denied HTTP
+// surface. It is exposed on Zotero.LocalWriteAPI so the Tools-menu action and
+// automated disposable-profile proofs can invoke the same mechanism.
+function setBearerToken(token: string): void {
+  let next = token.trim();
+  if (next === "") {
+    Zotero.Prefs.clear(TOKEN_PREF, true);
+    log("Bearer token cleared via recovery mechanism");
+    return;
+  }
+  Zotero.Prefs.set(TOKEN_PREF, next, true);
+  log("Bearer token set via recovery mechanism");
+}
+
+function clearPublicBaseUrl(): void {
+  Zotero.Prefs.clear(PUBLIC_BASE_URL_PREF, true);
+  log("publicBaseURL cleared via recovery mechanism");
+}
+
+function getAuthStatus(): { tokenSet: boolean; published: boolean } {
+  let token = Zotero.Prefs.get(TOKEN_PREF, true);
+  let publicBaseUrl = Zotero.Prefs.get(PUBLIC_BASE_URL_PREF, true);
+  return {
+    tokenSet: typeof token === "string" && token !== "",
+    published: typeof publicBaseUrl === "string" && publicBaseUrl !== "",
+  };
+}
+
+function installRecoveryApi(): void {
+  (Zotero as unknown as Record<string, unknown>).LocalWriteAPI = {
+    setBearerToken,
+    clearPublicBaseUrl,
+    getAuthStatus,
+    TOKEN_PREF,
+    PUBLIC_BASE_URL_PREF,
+  };
+}
+
+function uninstallRecoveryApi(): void {
+  delete (Zotero as unknown as Record<string, unknown>).LocalWriteAPI;
+}
+
+function addAuthRecoveryMenu(window: Window): void {
+  let doc = window.document;
+  let toolsMenu = doc.getElementById("menu_ToolsPopup");
+  if (!toolsMenu) {
+    return;
+  }
+  if (doc.getElementById(MENU_ID)) {
+    return;
+  }
+
+  let separator = doc.createXULElement("menuseparator");
+  separator.id = MENU_SEPARATOR_ID;
+  toolsMenu.appendChild(separator);
+
+  let item = doc.createXULElement("menuitem");
+  item.id = MENU_ID;
+  item.setAttribute("label", "Local Write API: Set Bearer Token…");
+  item.addEventListener("command", () => {
+    openTokenPrompt(window);
+  });
+  toolsMenu.appendChild(item);
+}
+
+function removeAuthRecoveryMenu(window: Window): void {
+  let doc = window.document;
+  for (let id of [MENU_ID, MENU_SEPARATOR_ID]) {
+    let node = doc.getElementById(id);
+    if (node && node.parentNode) {
+      node.parentNode.removeChild(node);
+    }
+  }
+}
+
+function openTokenPrompt(window: Window): void {
+  let status = getAuthStatus();
+  let currentToken = Zotero.Prefs.get(TOKEN_PREF, true);
+  let hasToken = status.tokenSet;
+
+  let statusText = status.published
+    ? hasToken
+      ? "Published and token-protected."
+      : "Published with NO token: /write and /attach are refusing requests (lockout)."
+    : hasToken
+      ? "Not published (loopback). Token is set."
+      : "Not published (loopback). No token set.";
+
+  let promptService = (Services as any).prompt;
+  let input: { value: string } = { value: hasToken ? (currentToken as string) : "" };
+  let check: { value: boolean } = { value: false };
+  let ok = promptService.prompt(
+    window as unknown as mozIDOMWindowProxy,
+    "Local Write API Bearer Token",
+    statusText + "\n\nEnter a bearer token (leave empty to clear the token):",
+    input,
+    "",
+    check,
+  );
+  if (!ok) {
+    return;
+  }
+
+  let next = input.value.trim();
+  if (next === "") {
+    if (status.published) {
+      let confirmClear = promptService.confirm(
+        window as unknown as mozIDOMWindowProxy,
+        "Clear token while published?",
+        "publicBaseURL is set. Clearing the token will make /write and /attach refuse all requests until a token is set again. This preserves the security guard but locks out API writes.\n\nClear the token anyway?",
+      );
+      if (!confirmClear) {
+        return;
+      }
+    }
+    setBearerToken("");
+  } else {
+    setBearerToken(next);
+  }
+
+  let after = getAuthStatus();
+  if (after.published && !after.tokenSet) {
+    promptService.alert(
+      window as unknown as mozIDOMWindowProxy,
+      "Local Write API still locked",
+      "publicBaseURL is set but no token is configured. /write and /attach will refuse requests. Use this menu again to set a token and restore access.",
+    );
+  } else if (after.published && after.tokenSet) {
+    promptService.alert(
+      window as unknown as mozIDOMWindowProxy,
+      "Local Write API access restored",
+      "Token is set. Authenticated /write and /attach requests can now proceed.",
+    );
+  } else {
+    promptService.alert(
+      window as unknown as mozIDOMWindowProxy,
+      "Local Write API token updated",
+      after.tokenSet ? "Token is set." : "Token cleared. Loopback-only mode applies when publicBaseURL is not set.",
+    );
+  }
 }
 
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
-function onMainWindowUnload({ window: _window }: { window: Window }): void {
-  // No window modifications needed
+function onMainWindowLoad({ window }: { window: Window }): void {
+  try {
+    addAuthRecoveryMenu(window);
+  } catch (error) {
+    log("Failed to add recovery menu: " + String(error));
+  }
+}
+
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
+function onMainWindowUnload({ window }: { window: Window }): void {
+  try {
+    removeAuthRecoveryMenu(window);
+  } catch (error) {
+    log("Failed to remove recovery menu: " + String(error));
+  }
 }
 
 // Reflect.deleteProperty is the non-syntactic form of `delete obj[key]`; the
@@ -268,6 +434,7 @@ function shutdown(
     return;
   }
   log("Shutting down " + PLUGIN_VERSION);
+  uninstallRecoveryApi();
   unregisterEndpoints();
 }
 

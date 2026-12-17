@@ -272,6 +272,12 @@ write-error-live:
     ZOTERO_LOCAL_BASE_URL="${ZOTERO_LOCAL_BASE_URL:-http://127.0.0.1:23119}" \
     bun run write-error:live
 
+[doc("Live proof of auth lockout and in-process recovery (MUTATING, disposable profile)")]
+[private]
+auth-recovery-live:
+    ZOTERO_LOCAL_BASE_URL="${ZOTERO_LOCAL_BASE_URL:-http://127.0.0.1:23119}" \
+    bun run auth-recovery:live
+
 [doc("Live proof of find_items_by_title and get_item_children (MUTATING)")]
 [private]
 item-lookup-live:
