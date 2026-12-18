@@ -291,6 +291,7 @@ export interface components {
       | components["schemas"]["ImportBibtexRequest"]
       | components["schemas"]["ImportByIdentifierRequest"]
       | components["schemas"]["GetSelectedCollectionRequest"]
+      | components["schemas"]["GetCollectionsTreeRequest"]
       | components["schemas"]["RestoreItemRequest"]
       | components["schemas"]["UpdateAttachmentTitleRequest"]
       | components["schemas"]["ImportFromUrlRequest"]
@@ -568,12 +569,26 @@ export interface components {
       identifier: components["schemas"]["NonBlankString"];
       collection_keys?: components["schemas"]["NormalizedStringArray"];
     };
+    /** @description Return the collection currently selected in Zotero's pane, or a 404 when the selected row is not a collection (for example a library root, a saved search, or Unfiled Items). Servers that support this operation list selected_collection in /version capabilities. */
     GetSelectedCollectionRequest: {
       /**
        * @description discriminator enum property added by openapi-typescript
        * @enum {string}
        */
       operation: "get_selected_collection";
+    };
+    /** @description Return the complete collection hierarchy of the user library as a nested tree (no pagination). Trashed collections are excluded by default. Siblings are sorted deterministically by collection_key and each collection appears exactly once. */
+    GetCollectionsTreeRequest: {
+      /**
+       * @description discriminator enum property added by openapi-typescript
+       * @enum {string}
+       */
+      operation: "get_collections_tree";
+      /**
+       * @description Include trashed collections. Defaults to false. A non-boolean value is rejected.
+       * @default false
+       */
+      include_trashed?: boolean;
     };
     RestoreItemRequest: {
       /**
@@ -623,6 +638,7 @@ export interface components {
       | components["schemas"]["ImportBibtexSuccess"]
       | components["schemas"]["ImportByIdentifierSuccess"]
       | components["schemas"]["GetSelectedCollectionSuccess"]
+      | components["schemas"]["GetCollectionsTreeSuccess"]
       | components["schemas"]["RestoreItemSuccess"]
       | components["schemas"]["UpdateAttachmentTitleSuccess"]
       | components["schemas"]["ImportFromUrlSuccess"]
@@ -1104,6 +1120,28 @@ export interface components {
        * @enum {string}
        */
       operation: "get_selected_collection";
+    };
+    CollectionTreeNode: {
+      collection_key: components["schemas"]["CollectionKey"];
+      collection_name: string;
+      parent_key: components["schemas"]["CollectionKey"] | null;
+      children: components["schemas"]["CollectionTreeNode"][];
+    };
+    GetCollectionsTreeSuccess: components["schemas"]["SuccessEnvelope"] & {
+      /** @constant */
+      operation?: "get_collections_tree";
+      details?: {
+        /** @description Number of collection nodes in the response (roots and descendants). */
+        collection_count: number;
+        /** @description Root collections. Each node includes its descendants recursively. No pagination. */
+        collections: components["schemas"]["CollectionTreeNode"][];
+      };
+    } & {
+      /**
+       * @description discriminator enum property added by openapi-typescript
+       * @enum {string}
+       */
+      operation: "get_collections_tree";
     };
     RestoreItemSuccess: components["schemas"]["SuccessEnvelope"] & {
       /** @constant */

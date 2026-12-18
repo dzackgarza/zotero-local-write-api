@@ -1,4 +1,4 @@
-import { conflict, notFound } from "./errors";
+import { badRequest, conflict, notFound } from "./errors";
 import {
   collectionDetails,
   collectionKeyForID,
@@ -176,5 +176,75 @@ export function handleGetSelectedCollection(): JsonPayload {
   return successResult("get_selected_collection", {
     collection_key: collection.key,
     collection_name: collection.name,
+  });
+}
+
+type CollectionTreeNode = {
+  collection_key: string;
+  collection_name: string;
+  parent_key: string | null;
+  children: CollectionTreeNode[];
+};
+
+function asIncludeTrashed(value: unknown): boolean {
+  if (value === undefined) {
+    return false;
+  }
+  if (typeof value === "boolean") {
+    return value;
+  }
+  throw badRequest("include_trashed must be a boolean");
+}
+
+function compareCollectionKeys(a: CollectionTreeNode, b: CollectionTreeNode): number {
+  if (a.collection_key < b.collection_key) return -1;
+  if (a.collection_key > b.collection_key) return 1;
+  return 0;
+}
+
+function sortTree(nodes: CollectionTreeNode[]): void {
+  nodes.sort(compareCollectionKeys);
+  for (let node of nodes) {
+    sortTree(node.children);
+  }
+}
+
+export function handleGetCollectionsTree(data: RequestData): JsonPayload {
+  let includeTrashed = asIncludeTrashed(data.include_trashed);
+  let collections = (
+    Zotero.Collections.getByLibrary(userLibraryID(), true) as Zotero.Collection[]
+  ).filter((collection) => includeTrashed || !collection.deleted);
+
+  let nodesByKey = new Map<string, CollectionTreeNode>();
+  for (let collection of collections) {
+    nodesByKey.set(collection.key, {
+      collection_key: collection.key,
+      collection_name: collection.name,
+      parent_key: null,
+      children: [],
+    });
+  }
+
+  let roots: CollectionTreeNode[] = [];
+  for (let collection of collections) {
+    let node = nodesByKey.get(collection.key);
+    if (!node) {
+      continue;
+    }
+    let parentKey = (collection as { parentKey: string | false }).parentKey;
+    let resolvedParentKey = parentKey !== false && nodesByKey.has(parentKey) ? parentKey : null;
+    node.parent_key = resolvedParentKey;
+    if (resolvedParentKey === null) {
+      roots.push(node);
+    } else {
+      nodesByKey.get(resolvedParentKey)?.children.push(node);
+    }
+  }
+
+  sortTree(roots);
+
+  return successResult("get_collections_tree", {
+    collection_count: nodesByKey.size,
+    collections: roots,
   });
 }

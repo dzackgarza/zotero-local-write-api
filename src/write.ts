@@ -1,6 +1,7 @@
 import {
   handleAddItemToCollection,
   handleCreateCollection,
+  handleGetCollectionsTree,
   handleGetSelectedCollection,
   handleMergeCollections,
   handleMoveCollection,
@@ -112,6 +113,7 @@ let writeHandlers: Record<string, WriteHandler> = {
   import_bibtex: handleImportBibTeX,
   import_by_identifier: handleImportByIdentifier,
   get_selected_collection: handleGetSelectedCollection,
+  get_collections_tree: handleGetCollectionsTree,
   restore_item: handleRestoreItem,
   update_attachment_title: handleUpdateAttachmentTitle,
   import_from_url: handleImportFromUrl,
