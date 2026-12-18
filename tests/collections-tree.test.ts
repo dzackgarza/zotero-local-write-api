@@ -18,17 +18,19 @@ function fakeCollection(c: FakeCollection): FakeCollection {
 
 beforeEach(() => {
   setGlobal("PLUGIN_VERSION", "test");
+  const all = [
+    fakeCollection({ key: "CROOT", name: "Root", parentKey: false, deleted: false }),
+    fakeCollection({ key: "CCHILD", name: "Child", parentKey: "CROOT", deleted: false }),
+    fakeCollection({ key: "CGRAND", name: "Grandchild", parentKey: "CCHILD", deleted: false }),
+    fakeCollection({ key: "CTRASH", name: "Trashed", parentKey: "CROOT", deleted: true }),
+    fakeCollection({ key: "COTHER", name: "Other root", parentKey: false, deleted: false }),
+  ];
   setGlobal("Zotero", {
     debug: () => {},
     Libraries: { userLibraryID: 1 },
     Collections: {
-      getByLibrary: (_libraryID: number, _recursive: boolean) => [
-        fakeCollection({ key: "CROOT", name: "Root", parentKey: false, deleted: false }),
-        fakeCollection({ key: "CCHILD", name: "Child", parentKey: "CROOT", deleted: false }),
-        fakeCollection({ key: "CGRAND", name: "Grandchild", parentKey: "CCHILD", deleted: false }),
-        fakeCollection({ key: "CTRASH", name: "Trashed", parentKey: "CROOT", deleted: true }),
-        fakeCollection({ key: "COTHER", name: "Other root", parentKey: false, deleted: false }),
-      ],
+      getByLibrary: (_libraryID: number, _recursive: boolean, includeDeleted?: boolean) =>
+        includeDeleted ? all : all.filter((c) => !c.deleted),
     },
   });
 });

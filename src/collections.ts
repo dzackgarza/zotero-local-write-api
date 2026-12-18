@@ -212,7 +212,11 @@ function sortTree(nodes: CollectionTreeNode[]): void {
 export function handleGetCollectionsTree(data: RequestData): JsonPayload {
   let includeTrashed = asIncludeTrashed(data.include_trashed);
   let collections = (
-    Zotero.Collections.getByLibrary(userLibraryID(), true) as Zotero.Collection[]
+    (
+      Zotero.Collections as unknown as {
+        getByLibrary(libraryID: number, recursive: boolean, includeDeleted?: boolean): Zotero.Collection[];
+      }
+    ).getByLibrary(userLibraryID(), true, includeTrashed) as Zotero.Collection[]
   ).filter((collection) => includeTrashed || !collection.deleted);
 
   let nodesByKey = new Map<string, CollectionTreeNode>();
