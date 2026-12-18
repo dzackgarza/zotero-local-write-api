@@ -218,18 +218,24 @@ function zbmathCandidate(document: ZbmathDocument): ServiceCandidate | null {
 
 let ATOM_NS = "http://www.w3.org/2005/Atom";
 
+function serviceUrl(base: string, params: Record<string, string>): string {
+  let url = new URL(base);
+  for (let [name, value] of Object.entries(params)) {
+    url.searchParams.set(name, value);
+  }
+  return url.href;
+}
+
 export let EXTERNAL_SERVICES: ExternalService[] = [
   {
     name: "Crossref",
     async search(seed) {
-      let url =
-        "https://api.crossref.org/works?rows=" +
-        EXTERNAL_SERVICE_CANDIDATE_LIMIT +
-        "&select=DOI,title,author,issued" +
-        "&query.bibliographic=" +
-        encodeURIComponent(seed.title) +
-        "&query.author=" +
-        encodeURIComponent(seed.surname);
+      let url = serviceUrl("https://api.crossref.org/works", {
+        rows: String(EXTERNAL_SERVICE_CANDIDATE_LIMIT),
+        select: "DOI,title,author,issued",
+        "query.bibliographic": seed.title,
+        "query.author": seed.surname,
+      });
       let works = await requestJSON(url, CrossrefWorks);
       if (works.outcome === "failed") {
         return works;
@@ -240,12 +246,11 @@ export let EXTERNAL_SERVICES: ExternalService[] = [
   {
     name: "zbMATH Open",
     async search(seed) {
-      let query = 'ti:"' + seed.title + '" au:' + seed.surname;
-      let url =
-        "https://api.zbmath.org/v1/document/_search?page=0&results_per_page=" +
-        EXTERNAL_SERVICE_CANDIDATE_LIMIT +
-        "&search_string=" +
-        encodeURIComponent(query);
+      let url = serviceUrl("https://api.zbmath.org/v1/document/_search", {
+        page: "0",
+        results_per_page: String(EXTERNAL_SERVICE_CANDIDATE_LIMIT),
+        search_string: 'ti:"' + seed.title + '" au:' + seed.surname,
+      });
       let xhr = await requestJSONResponse(url, [200, 404]);
       if (xhr.outcome === "failed") {
         return xhr;
@@ -263,12 +268,10 @@ export let EXTERNAL_SERVICES: ExternalService[] = [
   {
     name: "arXiv",
     async search(seed) {
-      let query = 'ti:"' + seed.title + '" AND au:' + seed.surname;
-      let url =
-        "https://export.arxiv.org/api/query?max_results=" +
-        EXTERNAL_SERVICE_CANDIDATE_LIMIT +
-        "&search_query=" +
-        encodeURIComponent(query);
+      let url = serviceUrl("https://export.arxiv.org/api/query", {
+        max_results: String(EXTERNAL_SERVICE_CANDIDATE_LIMIT),
+        search_query: 'ti:"' + seed.title + '" AND au:' + seed.surname,
+      });
       let xhr = await requestService(url, { responseType: "document" });
       if (xhr.outcome === "failed") {
         return xhr;
@@ -284,14 +287,12 @@ export let EXTERNAL_SERVICES: ExternalService[] = [
   {
     name: "Open Library",
     async search(seed) {
-      let url =
-        "https://openlibrary.org/search.json?limit=" +
-        EXTERNAL_SERVICE_CANDIDATE_LIMIT +
-        "&fields=key,title,author_name,first_publish_year,editions,editions.isbn" +
-        "&title=" +
-        encodeURIComponent(seed.title) +
-        "&author=" +
-        encodeURIComponent(seed.surname);
+      let url = serviceUrl("https://openlibrary.org/search.json", {
+        limit: String(EXTERNAL_SERVICE_CANDIDATE_LIMIT),
+        fields: "key,title,author_name,first_publish_year,editions,editions.isbn",
+        title: seed.title,
+        author: seed.surname,
+      });
       let found = await requestJSON(url, OpenLibrarySearch);
       if (found.outcome === "failed") {
         return found;
