@@ -597,6 +597,7 @@ components:
         - $ref: '#/components/schemas/ImportBibtexRequest'
         - $ref: '#/components/schemas/ImportByIdentifierRequest'
         - $ref: '#/components/schemas/GetSelectedCollectionRequest'
+        - $ref: '#/components/schemas/GetCollectionsTreeRequest'
         - $ref: '#/components/schemas/RestoreItemRequest'
         - $ref: '#/components/schemas/UpdateAttachmentTitleRequest'
         - $ref: '#/components/schemas/ImportFromUrlRequest'
@@ -639,6 +640,7 @@ components:
           import_bibtex: '#/components/schemas/ImportBibtexRequest'
           import_by_identifier: '#/components/schemas/ImportByIdentifierRequest'
           get_selected_collection: '#/components/schemas/GetSelectedCollectionRequest'
+          get_collections_tree: '#/components/schemas/GetCollectionsTreeRequest'
           restore_item: '#/components/schemas/RestoreItemRequest'
           update_attachment_title: '#/components/schemas/UpdateAttachmentTitleRequest'
           import_from_url: '#/components/schemas/ImportFromUrlRequest'
@@ -1016,11 +1018,24 @@ components:
       description: Create one Zotero item for each work the identifiers name (DOI, ISBN, arXiv ID, PMID), through Zotero's search translators, with the attachments Zotero gets for it. When the work is already in the library (equal DOI; equal ISBN between books; equal title with a shared creator and years at most one apart, as in Zotero's Duplicate Items view; or equal URL together with an equal title), the existing item is returned with existing true and gains the requested collections; nothing else about it changes.
     GetSelectedCollectionRequest:
       type: object
+      description: "Return the collection currently selected in Zotero's pane, or a 404 when the selected row is not a collection (for example a library root, a saved search, or Unfiled Items). Servers that support this operation list selected_collection in /version capabilities."
       required:
         - operation
       properties:
         operation:
           const: get_selected_collection
+    GetCollectionsTreeRequest:
+      type: object
+      description: Return the complete collection hierarchy of the user library as a nested tree (no pagination). Trashed collections are excluded by default. Siblings are sorted deterministically by collection_key and each collection appears exactly once.
+      required:
+        - operation
+      properties:
+        operation:
+          const: get_collections_tree
+        include_trashed:
+          type: boolean
+          default: false
+          description: Include trashed collections. Defaults to false. A non-boolean value is rejected.
     RestoreItemRequest:
       type: object
       required:
@@ -1077,6 +1092,7 @@ components:
         - $ref: '#/components/schemas/ImportBibtexSuccess'
         - $ref: '#/components/schemas/ImportByIdentifierSuccess'
         - $ref: '#/components/schemas/GetSelectedCollectionSuccess'
+        - $ref: '#/components/schemas/GetCollectionsTreeSuccess'
         - $ref: '#/components/schemas/RestoreItemSuccess'
         - $ref: '#/components/schemas/UpdateAttachmentTitleSuccess'
         - $ref: '#/components/schemas/ImportFromUrlSuccess'
@@ -1119,6 +1135,7 @@ components:
           import_bibtex: '#/components/schemas/ImportBibtexSuccess'
           import_by_identifier: '#/components/schemas/ImportByIdentifierSuccess'
           get_selected_collection: '#/components/schemas/GetSelectedCollectionSuccess'
+          get_collections_tree: '#/components/schemas/GetCollectionsTreeSuccess'
           restore_item: '#/components/schemas/RestoreItemSuccess'
           update_attachment_title: '#/components/schemas/UpdateAttachmentTitleSuccess'
           import_from_url: '#/components/schemas/ImportFromUrlSuccess'
@@ -1864,6 +1881,49 @@ components:
                   type: string
                 collection_name:
                   type: string
+      unevaluatedProperties: false
+    CollectionTreeNode:
+      type: object
+      required:
+        - collection_key
+        - collection_name
+        - parent_key
+        - children
+      properties:
+        collection_key:
+          $ref: '#/components/schemas/CollectionKey'
+        collection_name:
+          type: string
+        parent_key:
+          anyOf:
+            - $ref: '#/components/schemas/CollectionKey'
+            - type: 'null'
+        children:
+          type: array
+          items:
+            $ref: '#/components/schemas/CollectionTreeNode'
+    GetCollectionsTreeSuccess:
+      allOf:
+        - $ref: '#/components/schemas/SuccessEnvelope'
+        - type: object
+          properties:
+            operation:
+              const: get_collections_tree
+            details:
+              type: object
+              required:
+                - collection_count
+                - collections
+              properties:
+                collection_count:
+                  type: integer
+                  minimum: 0
+                  description: Number of collection nodes in the response (roots and descendants).
+                collections:
+                  type: array
+                  description: Root collections. Each node includes its descendants recursively. No pagination.
+                  items:
+                    $ref: '#/components/schemas/CollectionTreeNode'
       unevaluatedProperties: false
     RestoreItemSuccess:
       allOf:

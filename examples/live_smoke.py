@@ -110,6 +110,22 @@ class CollectionSuccess(Ack):
     details: CollectionDetails
 
 
+class CollectionTreeNode(TypedDict):
+    collection_key: str
+    collection_name: str
+    parent_key: str | None
+    children: list[CollectionTreeNode]
+
+
+class CollectionsTreeDetails(TypedDict):
+    collection_count: int
+    collections: list[CollectionTreeNode]
+
+
+class CollectionsTreeSuccess(Ack):
+    details: CollectionsTreeDetails
+
+
 class AddedTagsDetails(TypedDict):
     added_tags: list[str]
 
@@ -319,6 +335,7 @@ ITEM_KEY = TypeAdapter(ItemKeySuccess)
 NOTE = TypeAdapter(NoteSuccess)
 COPY = TypeAdapter(CopySuccess)
 COLLECTION = TypeAdapter(CollectionSuccess)
+COLLECTIONS_TREE = TypeAdapter(CollectionsTreeSuccess)
 ADDED_TAGS = TypeAdapter(AddedTagsSuccess)
 DELETED_TAG = TypeAdapter(DeletedTagSuccess)
 ERROR = TypeAdapter(ErrorStatus)
@@ -605,7 +622,7 @@ def _prove_version(http: httpx.Client, expected_version: str) -> VersionResponse
     _require(endpoints["attach"].startswith("/"), f"Invalid attach endpoint: {endpoints['attach']!r}")
     _require(endpoints["write"].startswith("/"), f"Invalid write endpoint: {endpoints['write']!r}")
     capabilities = version_payload["capabilities"]
-    for capability in ("attach", "attach_bytes", "attach_standalone", "import_store_attachments", "recognition_held_from_sync", "write", "version_probe", "import_bibtex", "title_search", "local_attachment_paths"):
+    for capability in ("attach", "attach_bytes", "attach_standalone", "import_store_attachments", "recognition_held_from_sync", "write", "version_probe", "import_bibtex", "title_search", "local_attachment_paths", "collections_tree"):
         _require(capability in capabilities, f"Missing required capability {capability!r}: {capabilities!r}")
     _require(version_payload["translators_ready"] is True, f"Zotero has not loaded its translators: {version_payload!r}")
     return version_payload
@@ -899,6 +916,89 @@ def _prove_copy_lifecycle(smoke: SmokeRun, item_key: str) -> None:
     smoke.write({"operation": "merge_items", "source_key": copy_key, "target_key": item_key}, ACK)
 
 
+def _prove_collections_tree(smoke: SmokeRun, existing_collection_key: str) -> dict[str, str]:
+    """get_collections_tree returns a deterministic nested tree and honors include_trashed."""
+    parent_key = _create_collection(smoke, "live-smoke-tree-parent", None)
+    child_key = _create_collection(smoke, "live-smoke-tree-child", parent_key)
+    grandchild_key = _create_collection(smoke, "live-smoke-tree-grandchild", child_key)
+    trashed_key = _create_collection(smoke, "live-smoke-tree-trashed", parent_key)
+    smoke.write({"operation": "trash_collection", "collection_key": trashed_key}, ACK)
+
+    def fetch(include_trashed: bool | None = None) -> CollectionsTreeDetails:
+        payload: JsonObject = {"operation": "get_collections_tree"}
+        if include_trashed is not None:
+            payload["include_trashed"] = include_trashed
+        return smoke.write(payload, COLLECTIONS_TREE)["details"]
+
+    default_tree = fetch(None)
+    explicit_false = fetch(False)
+    with_trashed = fetch(True)
+
+    _require(default_tree == explicit_false, "get_collections_tree default differed from include_trashed:false")
+
+    def find_node(nodes: list[CollectionTreeNode], key: str) -> CollectionTreeNode | None:
+        for node in nodes:
+            if node["collection_key"] == key:
+                return node
+            found = find_node(node["children"], key)
+            if found is not None:
+                return found
+        return None
+
+    def assert_keys(nodes: list[CollectionTreeNode]) -> list[str]:
+        seen: list[str] = []
+        for node in nodes:
+            seen.append(node["collection_key"])
+            _require(
+                [child["collection_key"] for child in node["children"]]
+                == sorted(child["collection_key"] for child in node["children"]),
+                f"children not sorted by collection_key under {node['collection_key']}: {node['children']!r}",
+            )
+            seen.extend(assert_keys(node["children"]))
+        _require([node["collection_key"] for node in nodes] == sorted(node["collection_key"] for node in nodes), "root collections not sorted by collection_key")
+        return seen
+
+    for details in (default_tree, with_trashed):
+        keys = assert_keys(details["collections"])
+        _require(len(keys) == len(set(keys)), f"get_collections_tree returned duplicate collection keys: {keys!r}")
+        _require(details["collection_count"] == len(keys), f"collection_count mismatch: {details!r}")
+
+    parent = find_node(default_tree["collections"], parent_key)
+    child = find_node(default_tree["collections"], child_key)
+    grandchild = find_node(default_tree["collections"], grandchild_key)
+    _require(parent is not None, f"tree parent missing: {default_tree!r}")
+    _require(child is not None, f"tree child missing: {default_tree!r}")
+    _require(grandchild is not None, f"tree grandchild missing: {default_tree!r}")
+    assert parent is not None and child is not None and grandchild is not None
+    _require(parent["parent_key"] is None, f"root node did not have parent_key null: {parent!r}")
+    _require(child["parent_key"] == parent_key, f"child parent_key mismatch: {child!r}")
+    _require(grandchild["parent_key"] == child_key, f"grandchild parent_key mismatch: {grandchild!r}")
+    _require(any(node["collection_key"] == child_key for node in parent["children"]), f"parent missing child: {parent!r}")
+    _require(any(node["collection_key"] == grandchild_key for node in child["children"]), f"child missing grandchild: {child!r}")
+    _require(find_node(default_tree["collections"], trashed_key) is None, "trashed collection appeared when include_trashed was false/default")
+    _require(existing_collection_key in assert_keys(default_tree["collections"]), "existing non-trashed collection missing from tree")
+
+    trashed_tree_parent = find_node(with_trashed["collections"], parent_key)
+    _require(trashed_tree_parent is not None, f"parent missing from include_trashed tree: {with_trashed!r}")
+    assert trashed_tree_parent is not None
+    _require(
+        any(node["collection_key"] == trashed_key for node in trashed_tree_parent["children"]),
+        f"trashed collection missing when include_trashed was true: {trashed_tree_parent!r}",
+    )
+
+    response = smoke.http.post(
+        smoke.write_path,
+        json={"operation": "get_collections_tree", "include_trashed": "yes"},
+    )
+    _require(response.status_code == 400, f"non-boolean include_trashed returned HTTP {response.status_code}: {response.text}")
+    error = ERROR.validate_json(response.content)
+    _require(
+        error["error"] == "include_trashed must be a boolean",
+        f"non-boolean include_trashed error mismatch: {error!r}",
+    )
+    return {"parent_key": parent_key, "child_key": child_key, "grandchild_key": grandchild_key}
+
+
 def _prove_collection_hierarchy(smoke: SmokeRun, item_key: str, collection_key: str) -> None:
     """rename, move, set_item_collections, merge and trash, all on this run's own collections."""
     parent_key = _create_collection(smoke, "live-smoke-parent", None)
@@ -1031,6 +1131,7 @@ def _prove_item_edits(smoke: SmokeRun, item_key: str, attachment_key: str, doome
     """Every tag, collection, field, child and copy operation on the created item."""
     _prove_delete_tag(smoke, item_key, doomed_tag, keep_tag)
     collection_key = _prove_collection_membership(smoke, item_key)
+    _prove_collections_tree(smoke, collection_key)
     _prove_tag_operations(smoke, item_key, keep_tag)
     _prove_item_and_child_edits(smoke, item_key, attachment_key)
     _prove_copy_lifecycle(smoke, item_key)

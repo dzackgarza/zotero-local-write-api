@@ -48,6 +48,7 @@ let PLUGIN_CAPABILITIES = [
   "citation_key_lookup",
   "collection_items",
   "saved_search_items",
+  "collections_tree",
   "intake_sources",
   "intake_resolve",
 ];
