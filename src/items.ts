@@ -181,7 +181,9 @@ async function saveNewItem(newItem: NewItem): Promise<Zotero.Item> {
 }
 
 // The create_item response details: what the request asked the new item to carry.
-function newItemDetails(newItem: NewItem): JsonPayload {
+function newItemDetails(
+  newItem: NewItem,
+): NonNullable<components["schemas"]["CreateItemSuccess"]["details"]> {
   return {
     item_type: newItem.itemType,
     field_names: Object.keys(newItem.fields).sort(),

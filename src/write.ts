@@ -11,6 +11,7 @@ import {
   handleTrashCollection,
 } from "./collections";
 import { badRequest, errorText, isApiError } from "./errors";
+import type { components } from "./generated/openapi";
 import { handleImportBibTeX, handleImportByIdentifier } from "./identifier-import";
 import { handleImportFromUrl } from "./import-from-url";
 import { handleCopyItem, handleMergeItems } from "./item-copy-merge";
@@ -31,14 +32,9 @@ import {
   handleUpdateItemFields,
   handleUpdateNote,
 } from "./items";
+import { dispatchWrite, validateWriteRequest, type WriteHandlerTable } from "./request-validation";
 import { handleResolveUrl } from "./resolve-url";
-import {
-  type EndpointResult,
-  errorResult,
-  type JsonPayload,
-  jsonResult,
-  log,
-} from "./responses";
+import { type EndpointResult, errorResult, jsonResult, log, successResult } from "./responses";
 import { SOURCE_REMEDIATION, SourceNotIdentifiedError } from "./source-results";
 import {
   handleAddItemTags,
@@ -50,13 +46,8 @@ import {
   handleSetItemTags,
 } from "./tags";
 import { getSyncRunner } from "./zotero-api";
-import {
-  dispatchWrite,
-  type WriteHandlerTable,
-  validateWriteRequest,
-} from "./request-validation";
 
-async function handleSync(_data: unknown) {
+async function handleSync(_data: components["schemas"]["SyncRequest"]) {
   let runner = getSyncRunner();
   if (!runner) {
     throw new Error("Zotero.Sync.Runner.sync is unavailable");
@@ -79,26 +70,6 @@ async function handleRunJavascript(data: { code: string }) {
   let result: unknown = await fn(Zotero);
   let serialized: unknown = JSON.parse(JSON.stringify(result));
   return successResult("run_javascript", { result: serialized });
-}
-
-function successResult(
-  operation: string,
-  details?: JsonPayload,
-  extra?: JsonPayload,
-): JsonPayload {
-  let payload: JsonPayload = {
-    success: true,
-    operation,
-    stage: "completed",
-    version: PLUGIN_VERSION,
-  };
-  if (details) {
-    payload.details = details;
-  }
-  if (extra) {
-    return { ...payload, ...extra };
-  }
-  return payload;
 }
 
 const writeHandlers = {
@@ -147,10 +118,17 @@ const writeHandlers = {
 export async function handleWriteRequest(data: unknown): Promise<EndpointResult> {
   let operationLabel = "unknown_operation";
   try {
+    // Label from the raw body so a structurally invalid request still carries
+    // its operation in the error envelope; validation itself stays generated.
+    if (data !== null && typeof data === "object" && !Array.isArray(data)) {
+      let raw = (data as Record<string, unknown>).operation;
+      if (typeof raw === "string" && raw.trim()) {
+        operationLabel = raw.trim();
+      }
+    }
     let body = validateWriteRequest(data);
-    operationLabel = body.operation;
     log("Received POST request to " + LOCAL_WRITE_PATH + " [operation=" + operationLabel + "]");
-    return jsonResult(200, (await dispatchWrite(writeHandlers, body as never)) as JsonPayload);
+    return jsonResult(200, await dispatchWrite(writeHandlers, body));
   } catch (error) {
     return writeError(error, operationLabel, data);
   }

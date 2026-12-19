@@ -1,6 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import * as fs from "fs";
 import * as path from "path";
+import * as validators from "../src/generated/request-validators.js";
 
 const yaml = require("js-yaml");
 
@@ -9,7 +10,6 @@ const OPENAPI_PATH = path.join(REPO_ROOT, "openapi.yaml");
 const CONFIG_PATH = path.join(REPO_ROOT, "config.yml");
 const VERSION_PATH = path.join(REPO_ROOT, "VERSION");
 const GENERATED_TYPES = path.join(REPO_ROOT, "src/generated/openapi.ts");
-const GENERATED_VALIDATORS = path.join(REPO_ROOT, "src/generated/request-validators.js");
 
 interface SchemaNode {
   $ref?: string;
@@ -52,13 +52,11 @@ describe("OpenAPI contract conformance", () => {
   const writeSuccess = spec.components.schemas.WriteSuccessResponse;
   const mappingKeys = Object.keys(writeReq.discriminator!.mapping);
 
-  it("dispatch table matches WriteRequest discriminator mapping keys (source of truth)", async () => {
-    const validators = await import(GENERATED_VALIDATORS);
+  it("dispatch table matches WriteRequest discriminator mapping keys (source of truth)", () => {
     expect(new Set(validators.writeOperations)).toEqual(new Set(mappingKeys));
   });
 
-  it("generated request validators cover every mapped operation and attach", async () => {
-    const validators = await import(GENERATED_VALIDATORS);
+  it("generated request validators cover every mapped operation and attach", () => {
     for (const op of mappingKeys) {
       expect(typeof validators.operationValidators[op]).toBe("function");
     }

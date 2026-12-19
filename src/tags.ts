@@ -1,7 +1,7 @@
 import { notFound } from "./errors";
-import { getUserItemOrThrow, userLibraryID } from "./library";
-import { type JsonPayload, successResult } from "./responses";
 import type { components } from "./generated/openapi";
+import { getUserItemOrThrow, userLibraryID } from "./library";
+import { successResult } from "./responses";
 import { removeTagsFromUserLibrary } from "./zotero-api";
 
 export type TagEntry = { tag: string; type: number };
@@ -74,7 +74,9 @@ export async function handleDeleteTag(data: DeleteTagRequest) {
   });
 }
 
-export async function handleDeleteUnusedTags(_data: unknown): Promise<JsonPayload> {
+export async function handleDeleteUnusedTags(
+  _data: components["schemas"]["DeleteUnusedTagsRequest"],
+) {
   Zotero.Prefs.set("purge.tags", true);
   await Zotero.DB.executeTransaction(async function () {
     await Zotero.Tags.purge();

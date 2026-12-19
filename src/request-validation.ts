@@ -1,14 +1,24 @@
 import { badRequest } from "./errors";
 import type { components } from "./generated/openapi";
 import { operationValidators, validate_attach } from "./generated/request-validators.js";
+import type { WriteOperation, WriteSuccess } from "./responses";
 
 export type WriteRequest = components["schemas"]["WriteRequest"];
 export type AttachRequest = components["schemas"]["AttachRequest"];
-export type WriteOperation = WriteRequest["operation"];
+export { type WriteOperation } from "./responses";
 
-type Validator = ((data: unknown) => boolean) & { errors?: null | Array<{ instancePath?: string; schemaPath?: string; keyword?: string; message?: string; params?: Record<string, unknown> }> };
+type ValidatorError = {
+  instancePath?: string;
+  schemaPath?: string;
+  keyword?: string;
+  message?: string;
+  params?: Record<string, unknown>;
+};
+type Validator = ((data: unknown) => boolean) & { errors?: null | ValidatorError[] };
 
-type OperationHandler<K extends WriteOperation> = (data: Extract<WriteRequest, { operation: K }>) => unknown | Promise<unknown>;
+type OperationHandler<K extends WriteOperation> = (
+  data: Extract<WriteRequest, { operation: K }>,
+) => WriteSuccess<K> | Promise<WriteSuccess<K>>;
 
 export type WriteHandlerTable = { [K in WriteOperation]: OperationHandler<K> };
 
@@ -70,21 +80,19 @@ function blankToAbsent(value: unknown): unknown {
   return value.trim() ? value : undefined;
 }
 
-const BLANK_AS_ABSENT_FIELDS = new Set([
-  "file_path",
-  "file_name",
-  "file_bytes_base64",
-  // Existing behavior: blank meant "no parent" / absent.
-  "parent_key",
-  "new_parent_key",
-]);
+// Write operations that accept a blank optional parent key keep the historical
+// "no parent" meaning. File fields belong to /attach, whose own boundary applies
+// the blank-as-absent rule; a blank relink_attachment_file.file_path stays an
+// invalid non-blank string and is reported as such.
+const BLANK_AS_ABSENT_FIELDS = new Set(["parent_key", "new_parent_key"]);
+const ATTACH_BLANK_AS_ABSENT_FIELDS = new Set(["file_path", "file_name", "file_bytes_base64"]);
 
 function normalizeAttachRequest(data: Record<string, unknown>): Record<string, unknown> {
   // Preserve existing behavior: blank optional file source strings are treated as absent.
   // item_key is not blank-normalized here: a present blank item_key is invalid.
   const out: Record<string, unknown> = {};
   for (const [k, v] of Object.entries(data)) {
-    if (BLANK_AS_ABSENT_FIELDS.has(k)) {
+    if (ATTACH_BLANK_AS_ABSENT_FIELDS.has(k)) {
       const normalized = blankToAbsent(v);
       if (normalized !== undefined) out[k] = normalized;
     } else {
@@ -116,44 +124,56 @@ const ARRAY_FIELDS = new Set(["tags", "collection_keys", "source_tags", "source_
 const OBJECT_FIELDS = new Set(["fields", "item_json", "fallback_metadata"]);
 const BOOLEAN_FIELDS = new Set(["store_attachments", "include_trashed"]);
 
+function requiredMessage(missing: string): string {
+  if (ARRAY_FIELDS.has(missing)) return missing + " must be an array of strings";
+  if (OBJECT_FIELDS.has(missing)) return missing + " must be an object";
+  if (BOOLEAN_FIELDS.has(missing)) return missing + " must be a boolean";
+  return missing + " must be a string";
+}
+
+function typeMessage(name: string, expected: string | undefined): string {
+  if (expected === undefined || expected === "string") return name + " must be a string";
+  if (expected === "boolean") return name + " must be a boolean";
+  if (expected === "object") return name + " must be an object";
+  if (expected === "array") return name + " must be an array of strings";
+  return name + " must be a " + expected;
+}
+
+type ErrorMessage = (error: ValidatorError, name: string, fallback: string) => string;
+
+const ERROR_MESSAGES: Record<string, ErrorMessage> = {
+  required: (error) =>
+    requiredMessage((error.params?.missingProperty as string | undefined) ?? "field"),
+  type: (error, name) => typeMessage(name, error.params?.type as string | undefined),
+  pattern: (_error, name) => name + " must be a non-empty string",
+  minLength: (_error, name) => name + " must be a non-empty string",
+  enum: (_error, name) => name + " must be a valid value",
+  const: (_error, name) => name + " must be a valid value",
+  // AttachRequest: preserve the established source-selection message.
+  anyOf: (_error, _name, fallback) =>
+    fallback === "Invalid attach request"
+      ? "Either file_path or file_bytes_base64 must be provided"
+      : fallback,
+  oneOf: (_error, _name, fallback) => fallback,
+};
+
+function errorPath(error: ValidatorError): string {
+  const raw = error.instancePath;
+  if (!raw) return "";
+  return raw.slice(1).replace(/\//g, ".");
+}
+
 function formatErrors(errors: Validator["errors"], fallback: string): string {
-  if (!errors || errors.length === 0) return fallback;
+  if (!errors) return fallback;
+  if (errors.length === 0) return fallback;
   const first = errors[0];
-  const path = first.instancePath && first.instancePath.length > 0 ? first.instancePath.slice(1).replace(/\//g, ".") : "";
-  const name = path || "request";
-  if (first.keyword === "required") {
-    const missing = (first.params?.missingProperty as string | undefined) ?? "field";
-    if (ARRAY_FIELDS.has(missing)) return missing + " must be an array of strings";
-    if (OBJECT_FIELDS.has(missing)) return missing + " must be an object";
-    if (BOOLEAN_FIELDS.has(missing)) return missing + " must be a boolean";
-    return missing + " must be a string";
-  }
-  if (first.keyword === "type") {
-    const expected = first.params?.type as string | undefined;
-    if (expected === "string") return name + " must be a string";
-    if (expected === "boolean") return name + " must be a boolean";
-    if (expected === "object") return name + " must be an object";
-    if (expected === "array") return name + " must be an array of strings";
-    return name + " must be a " + (expected ?? "valid value");
-  }
-  if (first.keyword === "pattern" || first.keyword === "minLength") {
-    return name + " must be a non-empty string";
-  }
-  if (first.keyword === "enum" || first.keyword === "const") {
-    return name + " must be a valid value";
-  }
-  if (first.keyword === "anyOf") {
-    // AttachRequest: preserve the established message.
-    if (fallback === "Invalid attach request") {
-      return "Either file_path or file_bytes_base64 must be provided";
-    }
-    return fallback;
-  }
-  if (first.keyword === "oneOf") {
-    return fallback;
-  }
-  const message = first.message || "is invalid";
-  return path ? `${path} ${message}` : message;
+  const path = errorPath(first);
+  const name = path === "" ? "request" : path;
+  const message = first.keyword ? ERROR_MESSAGES[first.keyword] : undefined;
+  if (message) return message(first, name, fallback);
+  const detail = first.message ?? "is invalid";
+  if (path === "") return detail;
+  return `${path} ${detail}`;
 }
 
 function assertValid(validator: Validator, data: unknown, fallback: string): void {
@@ -180,40 +200,50 @@ export function validateWriteRequest(data: unknown): WriteRequest {
   return normalized as WriteRequest;
 }
 
+function isNonBlankString(value: unknown): value is string {
+  return typeof value === "string" && value.length > 0;
+}
+
+function wrongTypeMessage(data: Record<string, unknown>, key: string): string | null {
+  return key in data && typeof data[key] !== "string" ? key + " must be a string" : null;
+}
+
+function sourceErrorMessage(data: Record<string, unknown>): string {
+  const wrongType =
+    wrongTypeMessage(data, "file_path") ?? wrongTypeMessage(data, "file_bytes_base64");
+  return wrongType ?? "Either file_path or file_bytes_base64 must be provided";
+}
+
+function throwAttachError(data: Record<string, unknown>): never {
+  // Preserve established messages for source selection and invalid optional types.
+  const hasBytes = isNonBlankString(data.file_bytes_base64);
+  const hasPath = isNonBlankString(data.file_path);
+  const hasName = isNonBlankString(data.file_name);
+  if (!hasBytes && !hasPath) throw badRequest(sourceErrorMessage(data));
+  if (hasBytes && !hasName && !hasPath) {
+    throw badRequest(wrongTypeMessage(data, "file_name") ?? "file_name must be a non-empty string");
+  }
+  throw badRequest(formatErrors(attachValidator.errors, "Invalid attach request"));
+}
+
 export function validateAttachRequest(data: unknown): AttachRequest {
   const obj = requireRequestObject(data);
   const normalized = normalizeAttachRequest(obj);
-  if (attachValidator(normalized)) return normalized as AttachRequest;
-
-  // Preserve established attach error messages for the two source-selection cases.
-  const hasBytes = typeof normalized.file_bytes_base64 === "string" && normalized.file_bytes_base64.trim().length > 0;
-  const hasPath = typeof normalized.file_path === "string" && normalized.file_path.trim().length > 0;
-  const hasName = typeof normalized.file_name === "string" && normalized.file_name.trim().length > 0;
-  if (!hasBytes && !hasPath) {
-    // Distinguish invalid supplied types from missing.
-    if ("file_path" in normalized && typeof normalized.file_path !== "string") {
-      throw badRequest("file_path must be a string");
-    }
-    if ("file_bytes_base64" in normalized && typeof normalized.file_bytes_base64 !== "string") {
-      throw badRequest("file_bytes_base64 must be a string");
-    }
-    throw badRequest("Either file_path or file_bytes_base64 must be provided");
+  if (!attachValidator(normalized)) {
+    throwAttachError(normalized);
   }
-  if (hasBytes && !hasName && !hasPath) {
-    if ("file_name" in normalized && typeof normalized.file_name !== "string") {
-      throw badRequest("file_name must be a string");
-    }
-    throw badRequest("file_name must be a non-empty string");
-  }
-
-  assertValid(attachValidator, normalized, "Invalid attach request");
   return normalized as AttachRequest;
 }
 
-export function dispatchWrite<K extends WriteOperation>(
+export function dispatchWrite(
   handlers: WriteHandlerTable,
-  request: Extract<WriteRequest, { operation: K }>,
-): ReturnType<WriteHandlerTable[K]> {
-  const handler = handlers[request.operation as K] as WriteHandlerTable[K];
-  return handler(request as never) as ReturnType<WriteHandlerTable[K]>;
+  request: WriteRequest,
+): WriteSuccess<WriteOperation> | Promise<WriteSuccess<WriteOperation>> {
+  // TypeScript cannot correlate a runtime discriminant with a table lookup's
+  // generic parameter. This is the one boundary cast; validation has already
+  // narrowed `request` to a member of the generated union.
+  const handler = handlers[request.operation] as (
+    data: WriteRequest,
+  ) => WriteSuccess<WriteOperation> | Promise<WriteSuccess<WriteOperation>>;
+  return handler(request);
 }

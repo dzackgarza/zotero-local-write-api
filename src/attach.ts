@@ -2,11 +2,11 @@ import { assertNever, badRequest, isApiError, notFound } from "./errors";
 import { getUserItemOrThrow, selectedCollection, userLibraryID } from "./library";
 import { validateAttachRequest } from "./request-validation";
 import {
+  attachSuccessResult,
   type EndpointResult,
   errorResult,
   jsonResult,
   log,
-  successResult,
 } from "./responses";
 
 function resolveAttachFilePath(filePath: string): string {
@@ -229,8 +229,7 @@ export async function handleAttachRequest(data: unknown): Promise<EndpointResult
 
     return jsonResult(
       200,
-      successResult(
-        "attach_file_to_item",
+      attachSuccessResult(
         { ...placed.details, file_path: filePath ?? null, source_mode: source.kind, title },
         {
           attachment_key: attachment.key,

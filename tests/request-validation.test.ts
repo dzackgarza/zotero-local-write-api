@@ -1,5 +1,8 @@
 import { describe, expect, it } from "bun:test";
 import { validateAttachRequest, validateWriteRequest } from "../src/request-validation";
+// Compile-time handler-table assertions live in their own file so typecheck
+// enforces them without adding runtime test cases.
+import "./write-handler-types";
 
 describe("request validation (OpenAPI-generated boundary)", () => {
   it("rejects non-object bodies", () => {
@@ -63,6 +66,16 @@ describe("request validation (OpenAPI-generated boundary)", () => {
       operation: "move_collection",
       collection_key: "C1",
     });
+  });
+
+  it("reports a blank required file_path instead of treating it as absent", () => {
+    expect(() =>
+      validateWriteRequest({
+        operation: "relink_attachment_file",
+        attachment_key: "A1",
+        file_path: "   ",
+      }),
+    ).toThrow("file_path must be a non-empty string");
   });
 
   it("keeps exact note content and allows empty note strings", () => {

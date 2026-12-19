@@ -8,7 +8,7 @@ import {
   selectedCollection,
   userLibraryID,
 } from "./library";
-import { type JsonPayload, successResult } from "./responses";
+import { successResult } from "./responses";
 import { setCollectionParentKey } from "./zotero-api";
 
 type SetItemCollectionsRequest = components["schemas"]["SetItemCollectionsRequest"];
@@ -175,7 +175,7 @@ export async function handleRemoveItemFromCollection(data: RemoveItemFromCollect
   });
 }
 
-export function handleGetSelectedCollection(_data: components["schemas"]["GetSelectedCollectionRequest"]): JsonPayload {
+export function handleGetSelectedCollection(_data: components["schemas"]["GetSelectedCollectionRequest"]) {
   let collection = selectedCollection();
   if (!collection) {
     throw notFound("No Collection selected.");
@@ -216,7 +216,7 @@ function sortTree(nodes: CollectionTreeNode[]): void {
   }
 }
 
-export function handleGetCollectionsTree(data: components["schemas"]["GetCollectionsTreeRequest"]): JsonPayload {
+export function handleGetCollectionsTree(data: components["schemas"]["GetCollectionsTreeRequest"]) {
   let includeTrashed = asIncludeTrashed(data.include_trashed);
   let collections = (
     (
