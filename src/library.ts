@@ -1,6 +1,10 @@
 import { conflict, notFound } from "./errors";
-import { type JsonPayload } from "./responses";
+import type { components } from "./generated/openapi";
 import { type ActiveZoteroPane } from "./zotero-api";
+
+export type CollectionDetails = NonNullable<
+  components["schemas"]["CreateCollectionSuccess"]["details"]
+>;
 
 // Better BibTeX keys a new item from its item notifier, after a delay
 // (content/better-bibtex.js, Events.updateCitationKeys). That handler calls
@@ -82,7 +86,7 @@ export function collectionKeyForID(collectionID: number): string {
   return collection.key;
 }
 
-export function collectionDetails(collection: Zotero.Collection): JsonPayload {
+export function collectionDetails(collection: Zotero.Collection): CollectionDetails {
   // parentKey is the documented `false` sentinel when the collection has no parent;
   // zotero-types models only the `string` case, so read through the real runtime type.
   let parentKey = (collection as { parentKey: string | false }).parentKey;

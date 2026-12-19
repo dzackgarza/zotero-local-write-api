@@ -1,3 +1,5 @@
+import type { components } from "./generated/openapi";
+
 // A Zotero HTTP endpoint is registered as a constructor function whose prototype carries
 // the request metadata and init handler. The slot is cleared to undefined on shutdown.
 // Single-parameter init receives {headers, data, ...} and returns [status, contentType,
@@ -35,24 +37,48 @@ export function sendJSON(
   sendResponse(statusCode, "application/json", JSON.stringify(payload));
 }
 
-export function successResult(
-  operation: string,
-  details?: JsonPayload,
-  extra?: JsonPayload,
-): JsonPayload {
+export type WriteOperation = components["schemas"]["WriteRequest"]["operation"];
+export type WriteSuccess<K extends WriteOperation> = Extract<
+  components["schemas"]["WriteSuccessResponse"],
+  { operation: K }
+>;
+export type AttachSuccess = components["schemas"]["AttachSuccessResponse"];
+
+type EnvelopeKeys = keyof components["schemas"]["SuccessEnvelope"] | "details";
+type PayloadFields<T> = Omit<T, EnvelopeKeys>;
+
+// The operation argument selects the generated success variant, so a handler cannot
+// emit another operation's success shape without a compile-time error.
+export function successResult<K extends WriteOperation>(
+  operation: K,
+  details: WriteSuccess<K>["details"],
+  extra?: PayloadFields<WriteSuccess<K>>,
+): WriteSuccess<K> {
   let payload: JsonPayload = {
     success: true,
     operation: operation,
     stage: "completed",
     version: PLUGIN_VERSION,
+    details: details,
   };
-  if (details) {
-    payload.details = details;
-  }
   if (extra) {
-    return { ...payload, ...extra };
+    return { ...payload, ...extra } as WriteSuccess<K>;
   }
-  return payload;
+  return payload as WriteSuccess<K>;
+}
+
+export function attachSuccessResult(
+  details: AttachSuccess["details"],
+  extra: PayloadFields<AttachSuccess>,
+): AttachSuccess {
+  return {
+    success: true,
+    operation: "attach_file_to_item",
+    stage: "completed",
+    version: PLUGIN_VERSION,
+    details: details,
+    ...extra,
+  };
 }
 
 export function errorResult(

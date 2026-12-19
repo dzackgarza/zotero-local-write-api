@@ -1,4 +1,5 @@
 import { badRequest, conflict, notFound } from "./errors";
+import type { components } from "./generated/openapi";
 import {
   collectionDetails,
   collectionKeyForID,
@@ -7,13 +8,21 @@ import {
   selectedCollection,
   userLibraryID,
 } from "./library";
-import { normalizeStringList, requireNonEmptyString } from "./request-fields";
-import { type JsonPayload, type RequestData, successResult } from "./responses";
+import { successResult } from "./responses";
 import { setCollectionParentKey } from "./zotero-api";
 
-export async function handleSetItemCollections(data: RequestData) {
-  let itemKey = requireNonEmptyString(data.item_key, "item_key");
-  let collectionKeys = normalizeStringList(data.collection_keys, "collection_keys");
+type SetItemCollectionsRequest = components["schemas"]["SetItemCollectionsRequest"];
+type TrashCollectionRequest = components["schemas"]["TrashCollectionRequest"];
+type CreateCollectionRequest = components["schemas"]["CreateCollectionRequest"];
+type RenameCollectionRequest = components["schemas"]["RenameCollectionRequest"];
+type MoveCollectionRequest = components["schemas"]["MoveCollectionRequest"];
+type MergeCollectionsRequest = components["schemas"]["MergeCollectionsRequest"];
+type AddItemToCollectionRequest = components["schemas"]["AddItemToCollectionRequest"];
+type RemoveItemFromCollectionRequest = components["schemas"]["RemoveItemFromCollectionRequest"];
+
+export async function handleSetItemCollections(data: SetItemCollectionsRequest) {
+  let itemKey = data.item_key;
+  let collectionKeys = [...data.collection_keys];
   for (let collectionKey of collectionKeys) {
     await getUserCollectionOrThrow(collectionKey);
   }
@@ -26,19 +35,18 @@ export async function handleSetItemCollections(data: RequestData) {
   });
 }
 
-export async function handleTrashCollection(data: RequestData) {
-  let collectionKey = requireNonEmptyString(data.collection_key, "collection_key");
+export async function handleTrashCollection(data: TrashCollectionRequest) {
+  let collectionKey = data.collection_key;
   let collection = await getUserCollectionOrThrow(collectionKey);
   collection.deleted = true;
   await collection.saveTx();
   return successResult("trash_collection", collectionDetails(collection));
 }
 
-export async function handleCreateCollection(data: RequestData) {
-  let name = requireNonEmptyString(data.name, "name");
-  let parentKey: string | null = null;
-  if (typeof data.parent_key === "string" && data.parent_key.trim()) {
-    parentKey = data.parent_key.trim();
+export async function handleCreateCollection(data: CreateCollectionRequest) {
+  let name = data.name;
+  let parentKey = data.parent_key ?? null;
+  if (parentKey !== null) {
     await getUserCollectionOrThrow(parentKey);
   }
 
@@ -51,9 +59,9 @@ export async function handleCreateCollection(data: RequestData) {
   return successResult("create_collection", collectionDetails(collection));
 }
 
-export async function handleRenameCollection(data: RequestData) {
-  let collectionKey = requireNonEmptyString(data.collection_key, "collection_key");
-  let newName = requireNonEmptyString(data.new_name, "new_name");
+export async function handleRenameCollection(data: RenameCollectionRequest) {
+  let collectionKey = data.collection_key;
+  let newName = data.new_name;
   let collection = await getUserCollectionOrThrow(collectionKey);
   collection.name = newName;
   await collection.saveTx();
@@ -61,12 +69,11 @@ export async function handleRenameCollection(data: RequestData) {
   return successResult("rename_collection", collectionDetails(collection));
 }
 
-export async function handleMoveCollection(data: RequestData) {
-  let collectionKey = requireNonEmptyString(data.collection_key, "collection_key");
+export async function handleMoveCollection(data: MoveCollectionRequest) {
+  let collectionKey = data.collection_key;
   let collection = await getUserCollectionOrThrow(collectionKey);
-  let newParentKey: string | null = null;
-  if (typeof data.new_parent_key === "string" && data.new_parent_key.trim()) {
-    newParentKey = data.new_parent_key.trim();
+  let newParentKey = data.new_parent_key ?? null;
+  if (newParentKey !== null) {
     await getUserCollectionOrThrow(newParentKey);
   }
   // `false` is Zotero's documented "no parent" sentinel when no new parent was given.
@@ -78,9 +85,9 @@ export async function handleMoveCollection(data: RequestData) {
 
 type MergeCounts = { movedItems: number; movedChildren: number; trashedSources: number };
 
-export async function handleMergeCollections(data: RequestData) {
-  let sourceKeys = normalizeStringList(data.source_keys, "source_keys");
-  let targetKey = requireNonEmptyString(data.target_key, "target_key");
+export async function handleMergeCollections(data: MergeCollectionsRequest) {
+  let sourceKeys = [...data.source_keys];
+  let targetKey = data.target_key;
   if (sourceKeys.includes(targetKey)) {
     throw conflict("Target collection cannot also be a source collection");
   }
@@ -133,9 +140,9 @@ async function moveChildren(
   }
 }
 
-export async function handleAddItemToCollection(data: RequestData) {
-  let itemKey = requireNonEmptyString(data.item_key, "item_key");
-  let collectionKey = requireNonEmptyString(data.collection_key, "collection_key");
+export async function handleAddItemToCollection(data: AddItemToCollectionRequest) {
+  let itemKey = data.item_key;
+  let collectionKey = data.collection_key;
   let item = await getUserItemOrThrow(itemKey);
   let collection = await getUserCollectionOrThrow(collectionKey);
   let currentKeys = item.getCollections().map(collectionKeyForID);
@@ -150,9 +157,9 @@ export async function handleAddItemToCollection(data: RequestData) {
   });
 }
 
-export async function handleRemoveItemFromCollection(data: RequestData) {
-  let itemKey = requireNonEmptyString(data.item_key, "item_key");
-  let collectionKey = requireNonEmptyString(data.collection_key, "collection_key");
+export async function handleRemoveItemFromCollection(data: RemoveItemFromCollectionRequest) {
+  let itemKey = data.item_key;
+  let collectionKey = data.collection_key;
   let item = await getUserItemOrThrow(itemKey);
   let collection = await getUserCollectionOrThrow(collectionKey);
   let currentKeys = item
@@ -168,7 +175,7 @@ export async function handleRemoveItemFromCollection(data: RequestData) {
   });
 }
 
-export function handleGetSelectedCollection(): JsonPayload {
+export function handleGetSelectedCollection(_data: components["schemas"]["GetSelectedCollectionRequest"]) {
   let collection = selectedCollection();
   if (!collection) {
     throw notFound("No Collection selected.");
@@ -209,7 +216,7 @@ function sortTree(nodes: CollectionTreeNode[]): void {
   }
 }
 
-export function handleGetCollectionsTree(data: RequestData): JsonPayload {
+export function handleGetCollectionsTree(data: components["schemas"]["GetCollectionsTreeRequest"]) {
   let includeTrashed = asIncludeTrashed(data.include_trashed);
   let collections = (
     (

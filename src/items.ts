@@ -8,17 +8,11 @@ import {
   getUserSearchOrThrow,
   userLibraryID,
 } from "./library";
-import {
-  normalizeStringList,
-  optionalNonEmptyString,
-  requireNonEmptyString,
-  requireObject,
-  requireString,
-} from "./request-fields";
-import { type JsonPayload, type RequestData, successResult } from "./responses";
+import { requireObject } from "./request-fields";
+import { type JsonPayload, successResult } from "./responses";
 
-export async function handleUpdateItemFields(data: RequestData) {
-  let itemKey = requireNonEmptyString(data.item_key, "item_key");
+export async function handleUpdateItemFields(data: components["schemas"]["UpdateItemFieldsRequest"]) {
+  let itemKey = data.item_key;
   let fields = requireObject(data.fields, "fields");
   let item = await getUserItemOrThrow(itemKey);
   let json = item.toJSON();
@@ -31,8 +25,8 @@ export async function handleUpdateItemFields(data: RequestData) {
   });
 }
 
-export async function handleReplaceItemJSON(data: RequestData) {
-  let itemKey = requireNonEmptyString(data.item_key, "item_key");
+export async function handleReplaceItemJSON(data: components["schemas"]["ReplaceItemJsonRequest"]) {
+  let itemKey = data.item_key;
   let itemJSON = requireObject(data.item_json, "item_json");
   let item = await getUserItemOrThrow(itemKey);
   item.fromJSON(itemJSON);
@@ -52,9 +46,9 @@ async function saveChildNote(parentItem: Zotero.Item, noteText: string): Promise
   return noteItem;
 }
 
-export async function handleAttachNote(data: RequestData) {
-  let parentItemKey = requireNonEmptyString(data.parent_item_key, "parent_item_key");
-  let noteText = requireString(data.note_text, "note_text");
+export async function handleAttachNote(data: components["schemas"]["AttachNoteRequest"]) {
+  let parentItemKey = data.parent_item_key;
+  let noteText = data.note_text;
   let parentItem = await getUserItemOrThrow(parentItemKey);
   let noteItem = await saveChildNote(parentItem, noteText);
 
@@ -69,9 +63,9 @@ export async function handleAttachNote(data: RequestData) {
   );
 }
 
-export async function handleUpdateNote(data: RequestData) {
-  let noteKey = requireNonEmptyString(data.note_key, "note_key");
-  let newContent = requireString(data.new_content, "new_content");
+export async function handleUpdateNote(data: components["schemas"]["UpdateNoteRequest"]) {
+  let noteKey = data.note_key;
+  let newContent = data.new_content;
   let noteItem = await getUserItemOrThrow(noteKey);
   if (!noteItem.isNote()) {
     throw conflict("Item is not a note: " + noteKey);
@@ -79,11 +73,11 @@ export async function handleUpdateNote(data: RequestData) {
   noteItem.setNote(newContent);
   await noteItem.saveTx();
 
+  let parentKey = noteItem.parentKey;
   return successResult("update_note", {
     note_key: noteKey,
-    // parentKey is `false`/undefined for a top-level note with no parent item;
-    // optionalNonEmptyString maps every non-key value to null.
-    parent_item_key: optionalNonEmptyString(noteItem.parentKey),
+    // parentKey is `false`/undefined for a top-level note with no parent item.
+    parent_item_key: typeof parentKey === "string" && parentKey ? parentKey : null,
     content_length: newContent.length,
   });
 }
@@ -100,11 +94,11 @@ function linkURLAttachment(
   });
 }
 
-export async function handleAttachURL(data: RequestData) {
-  let parentItemKey = requireNonEmptyString(data.parent_item_key, "parent_item_key");
-  let url = requireNonEmptyString(data.url, "url");
+export async function handleAttachURL(data: components["schemas"]["AttachUrlRequest"]) {
+  let parentItemKey = data.parent_item_key;
+  let url = data.url;
   let parentItem = await getUserItemOrThrow(parentItemKey);
-  let title = typeof data.title === "string" && data.title.trim() ? data.title.trim() : null;
+  let title = data.title ?? null;
   let attachment = await linkURLAttachment(parentItem, url, title);
 
   return successResult(
@@ -119,8 +113,8 @@ export async function handleAttachURL(data: RequestData) {
   );
 }
 
-export async function handleTrashItem(data: RequestData) {
-  let itemKey = requireNonEmptyString(data.item_key, "item_key");
+export async function handleTrashItem(data: components["schemas"]["TrashItemRequest"]) {
+  let itemKey = data.item_key;
   let item = await getUserItemOrThrow(itemKey);
   item.deleted = true;
   await item.saveTx();
@@ -130,9 +124,9 @@ export async function handleTrashItem(data: RequestData) {
   });
 }
 
-export async function handleRelinkAttachmentFile(data: RequestData) {
-  let attachmentKey = requireNonEmptyString(data.attachment_key, "attachment_key");
-  let filePath = requireNonEmptyString(data.file_path, "file_path");
+export async function handleRelinkAttachmentFile(data: components["schemas"]["RelinkAttachmentFileRequest"]) {
+  let attachmentKey = data.attachment_key;
+  let filePath = data.file_path;
   let attachment = await getUserItemOrThrow(attachmentKey);
   if (!attachment.isAttachment()) {
     throw conflict("Item is not an attachment: " + attachmentKey);
@@ -187,7 +181,9 @@ async function saveNewItem(newItem: NewItem): Promise<Zotero.Item> {
 }
 
 // The create_item response details: what the request asked the new item to carry.
-function newItemDetails(newItem: NewItem): JsonPayload {
+function newItemDetails(
+  newItem: NewItem,
+): NonNullable<components["schemas"]["CreateItemSuccess"]["details"]> {
   return {
     item_type: newItem.itemType,
     field_names: Object.keys(newItem.fields).sort(),
@@ -196,15 +192,12 @@ function newItemDetails(newItem: NewItem): JsonPayload {
   };
 }
 
-export async function handleCreateItem(data: RequestData) {
+export async function handleCreateItem(data: components["schemas"]["CreateItemRequest"]) {
   let newItem: NewItem = {
-    itemType: requireItemType(requireNonEmptyString(data.item_type, "item_type")),
+    itemType: requireItemType(data.item_type),
     fields: data.fields === undefined ? {} : requireObject(data.fields, "fields"),
-    tags: data.tags === undefined ? [] : normalizeStringList(data.tags, "tags"),
-    collectionKeys:
-      data.collection_keys === undefined
-        ? []
-        : normalizeStringList(data.collection_keys, "collection_keys"),
+    tags: data.tags ?? [],
+    collectionKeys: data.collection_keys ?? [],
   };
   let item = await saveNewItem(newItem);
   return successResult("create_item", newItemDetails(newItem), {
@@ -214,8 +207,8 @@ export async function handleCreateItem(data: RequestData) {
   });
 }
 
-export async function handleRestoreItem(data: RequestData) {
-  let itemKey = requireNonEmptyString(data.item_key, "item_key");
+export async function handleRestoreItem(data: components["schemas"]["RestoreItemRequest"]) {
+  let itemKey = data.item_key;
   let item = await getUserItemOrThrow(itemKey);
   item.deleted = false;
   await item.saveTx();
@@ -225,9 +218,9 @@ export async function handleRestoreItem(data: RequestData) {
   });
 }
 
-export async function handleUpdateAttachmentTitle(data: RequestData) {
-  let attachmentKey = requireNonEmptyString(data.attachment_key, "attachment_key");
-  let newTitle = requireNonEmptyString(data.new_title, "new_title");
+export async function handleUpdateAttachmentTitle(data: components["schemas"]["UpdateAttachmentTitleRequest"]) {
+  let attachmentKey = data.attachment_key;
+  let newTitle = data.new_title;
   let attachment = await getUserItemOrThrow(attachmentKey);
   if (!attachment.isAttachment()) {
     throw conflict("Item is not an attachment: " + attachmentKey);
@@ -276,8 +269,8 @@ function compareItemKeys(a: Zotero.Item, b: Zotero.Item): number {
 
 // Zotero's "title" condition also matches attachments and notes, whose title
 // fields carry the same text; only the works themselves are answers.
-export async function handleFindItemsByTitle(data: RequestData) {
-  let title = requireNonEmptyString(data.title, "title");
+export async function handleFindItemsByTitle(data: components["schemas"]["FindItemsByTitleRequest"]) {
+  let title = data.title;
   let search = new Zotero.Search({ libraryID: userLibraryID() });
   search.addCondition("title", "contains", title);
   let items = Zotero.Items.get(await search.search()).filter(
@@ -324,8 +317,8 @@ function noteChild(note: Zotero.Item): NoteChild {
   };
 }
 
-export async function handleGetItemChildren(data: RequestData) {
-  let itemKey = requireNonEmptyString(data.item_key, "item_key");
+export async function handleGetItemChildren(data: components["schemas"]["GetItemChildrenRequest"]) {
+  let itemKey = data.item_key;
   let parent = await getUserItemOrThrow(itemKey);
   if (!parent.isRegularItem()) {
     throw conflict("Item cannot own attachments or notes: " + itemKey);
@@ -377,8 +370,8 @@ async function itemsInCollection(collection: Zotero.Collection, recursive: boole
   return items;
 }
 
-export async function handleGetCollectionItems(data: RequestData) {
-  let collectionKey = requireNonEmptyString(data.collection_key, "collection_key");
+export async function handleGetCollectionItems(data: components["schemas"]["GetCollectionItemsRequest"]) {
+  let collectionKey = data.collection_key;
   let includeSubcollections = asBoolean(data.include_subcollections, "include_subcollections");
   let collection = await getUserCollectionOrThrow(collectionKey);
   let items = await itemsInCollection(collection, includeSubcollections);
@@ -391,8 +384,8 @@ export async function handleGetCollectionItems(data: RequestData) {
   });
 }
 
-export async function handleGetSavedSearchItems(data: RequestData) {
-  let searchKey = requireNonEmptyString(data.search_key, "search_key");
+export async function handleGetSavedSearchItems(data: components["schemas"]["GetSavedSearchItemsRequest"]) {
+  let searchKey = data.search_key;
   let search = await getUserSearchOrThrow(searchKey);
   let ids = await search.search();
   let items = Zotero.Items.get(ids)
@@ -406,8 +399,8 @@ export async function handleGetSavedSearchItems(data: RequestData) {
   });
 }
 
-export async function handleFindItemsByCitationKey(data: RequestData) {
-  let citationKeyValue = requireNonEmptyString(data.citation_key, "citation_key");
+export async function handleFindItemsByCitationKey(data: components["schemas"]["FindItemsByCitationKeyRequest"]) {
+  let citationKeyValue = data.citation_key;
   let all = await Zotero.Items.getAll(userLibraryID(), false, false, false);
   let matches: Zotero.Item[] = [];
   for (let item of all) {

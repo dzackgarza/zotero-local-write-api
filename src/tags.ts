@@ -1,46 +1,46 @@
 import { notFound } from "./errors";
+import type { components } from "./generated/openapi";
 import { getUserItemOrThrow, userLibraryID } from "./library";
-import { normalizeStringList, requireNonEmptyString } from "./request-fields";
-import { type RequestData, successResult } from "./responses";
+import { successResult } from "./responses";
 import { removeTagsFromUserLibrary } from "./zotero-api";
 
 export type TagEntry = { tag: string; type: number };
+type SetItemTagsRequest = components["schemas"]["SetItemTagsRequest"];
+type AddItemTagsRequest = components["schemas"]["AddItemTagsRequest"];
+type RemoveItemTagsRequest = components["schemas"]["RemoveItemTagsRequest"];
+type RenameTagRequest = components["schemas"]["RenameTagRequest"];
+type MergeTagsRequest = components["schemas"]["MergeTagsRequest"];
+type DeleteTagRequest = components["schemas"]["DeleteTagRequest"];
 
-export async function handleSetItemTags(data: RequestData) {
-  let itemKey = requireNonEmptyString(data.item_key, "item_key");
-  let tags = normalizeStringList(data.tags, "tags");
-  let item = await getUserItemOrThrow(itemKey);
-  item.setTags(tags);
+export async function handleSetItemTags(data: SetItemTagsRequest) {
+  let item = await getUserItemOrThrow(data.item_key);
+  item.setTags(data.tags);
   await item.saveTx();
   return successResult("set_item_tags", {
-    item_key: itemKey,
-    tags: tags,
-    tag_count: tags.length,
+    item_key: data.item_key,
+    tags: data.tags,
+    tag_count: data.tags.length,
   });
 }
 
-export async function handleRenameTag(data: RequestData) {
-  let oldName = requireNonEmptyString(data.old_name, "old_name");
-  let newName = requireNonEmptyString(data.new_name, "new_name");
-  await Zotero.Tags.rename(userLibraryID(), oldName, newName);
+export async function handleRenameTag(data: RenameTagRequest) {
+  await Zotero.Tags.rename(userLibraryID(), data.old_name, data.new_name);
   return successResult("rename_tag", {
-    old_name: oldName,
-    new_name: newName,
+    old_name: data.old_name,
+    new_name: data.new_name,
   });
 }
 
-export async function handleMergeTags(data: RequestData) {
-  let sourceTags = normalizeStringList(data.source_tags, "source_tags");
-  let targetTag = requireNonEmptyString(data.target_tag, "target_tag");
-  for (let sourceTag of sourceTags) {
-    if (sourceTag === targetTag) {
+export async function handleMergeTags(data: MergeTagsRequest) {
+  for (let sourceTag of data.source_tags) {
+    if (sourceTag === data.target_tag) {
       continue;
     }
-    await Zotero.Tags.rename(userLibraryID(), sourceTag, targetTag);
+    await Zotero.Tags.rename(userLibraryID(), sourceTag, data.target_tag);
   }
   return successResult("merge_tags", {
-    source_tags: sourceTags,
-    target_tag: targetTag,
+    source_tags: data.source_tags,
+    target_tag: data.target_tag,
   });
 }
 
@@ -59,15 +59,11 @@ async function taggedItemCount(tagName: string): Promise<number> {
   return (await search.search()).length;
 }
 
-// NFC for the same reason as normalizeStringList: Zotero stores the
+// NFC for the same reason as request boundary normalization: Zotero stores the
 // normalized form, so a non-NFC tag_name would miss getID and 404 on a tag
 // that does exist.
-// Zotero.Tags.removeFromLibrary already detaches the tag from every item that
-// carries it. Doing that here first left it with an empty item set, and its
-// UPDATE then built "WHERE itemID IN ()" and failed with "Parameter 1 is
-// undefined". The items are counted first only to report how many items changed.
-export async function handleDeleteTag(data: RequestData) {
-  let tagName = requireNonEmptyString(data.tag_name, "tag_name").normalize("NFC");
+export async function handleDeleteTag(data: DeleteTagRequest) {
+  let tagName = data.tag_name.normalize("NFC");
   let tagID = requireTagID(tagName);
   let modifiedCount = await taggedItemCount(tagName);
   await removeTagsFromUserLibrary(userLibraryID(), [tagID]);
@@ -78,7 +74,9 @@ export async function handleDeleteTag(data: RequestData) {
   });
 }
 
-export async function handleDeleteUnusedTags(_data: RequestData) {
+export async function handleDeleteUnusedTags(
+  _data: components["schemas"]["DeleteUnusedTagsRequest"],
+) {
   Zotero.Prefs.set("purge.tags", true);
   await Zotero.DB.executeTransaction(async function () {
     await Zotero.Tags.purge();
@@ -96,27 +94,23 @@ function addManualTag(item: Zotero.Item, tag: string): boolean {
   return added;
 }
 
-export async function handleAddItemTags(data: RequestData) {
-  let itemKey = requireNonEmptyString(data.item_key, "item_key");
-  let tagsToAdd = normalizeStringList(data.tags, "tags");
-  let item = await getUserItemOrThrow(itemKey);
-  let added = tagsToAdd.filter((tag) => addManualTag(item, tag));
+export async function handleAddItemTags(data: AddItemTagsRequest) {
+  let item = await getUserItemOrThrow(data.item_key);
+  let added = data.tags.filter((tag) => addManualTag(item, tag));
   await item.saveTx();
   return successResult("add_item_tags", {
-    item_key: itemKey,
+    item_key: data.item_key,
     added_tags: added,
     total_tag_count: item.getTags().length,
   });
 }
 
-export async function handleRemoveItemTags(data: RequestData) {
-  let itemKey = requireNonEmptyString(data.item_key, "item_key");
-  let tagsToRemove = normalizeStringList(data.tags, "tags");
-  let item = await getUserItemOrThrow(itemKey);
-  let removedCount = tagsToRemove.filter((tag) => item.removeTag(tag)).length;
+export async function handleRemoveItemTags(data: RemoveItemTagsRequest) {
+  let item = await getUserItemOrThrow(data.item_key);
+  let removedCount = data.tags.filter((tag) => item.removeTag(tag)).length;
   await item.saveTx();
   return successResult("remove_item_tags", {
-    item_key: itemKey,
+    item_key: data.item_key,
     removed_count: removedCount,
     remaining_tag_count: item.getTags().length,
   });

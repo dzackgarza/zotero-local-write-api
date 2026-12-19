@@ -1,25 +1,28 @@
 import { describe, expect, it } from "bun:test";
 import * as fs from "fs";
 import * as path from "path";
-import * as ts from "typescript";
+import * as validators from "../src/generated/request-validators.js";
 
 const yaml = require("js-yaml");
 
 const REPO_ROOT = path.resolve(import.meta.dir, "..");
-const SRC_DIR = path.join(REPO_ROOT, "src");
 const OPENAPI_PATH = path.join(REPO_ROOT, "openapi.yaml");
 const CONFIG_PATH = path.join(REPO_ROOT, "config.yml");
 const VERSION_PATH = path.join(REPO_ROOT, "VERSION");
+const GENERATED_TYPES = path.join(REPO_ROOT, "src/generated/openapi.ts");
 
 interface SchemaNode {
-  $ref: string;
-  const: string;
-  required: string[];
-  oneOf: SchemaNode[];
-  allOf: SchemaNode[];
-  properties: Record<string, SchemaNode>;
-  discriminator: { mapping: Record<string, string> };
-  pattern: string;
+  $ref?: string;
+  const?: string;
+  type?: string | string[];
+  description?: string;
+  items?: SchemaNode;
+  required?: string[];
+  oneOf?: SchemaNode[];
+  allOf?: SchemaNode[];
+  properties?: Record<string, SchemaNode>;
+  discriminator?: { mapping: Record<string, string> };
+  pattern?: string;
 }
 
 interface OpenAPIDoc {
@@ -33,235 +36,65 @@ interface ConfigDoc {
   endpoints: Record<string, string>;
 }
 
-function parseSources(): ts.SourceFile[] {
-  return fs
-    .readdirSync(SRC_DIR)
-    .filter((name) => name.endsWith(".ts") && !name.endsWith(".d.ts"))
-    .map((name) =>
-      ts.createSourceFile(
-        name,
-        fs.readFileSync(path.join(SRC_DIR, name), "utf8"),
-        ts.ScriptTarget.Latest,
-        true,
-        ts.ScriptKind.TS,
-      ),
-    );
-}
-
 function parseOpenAPI(): OpenAPIDoc {
-  const source = fs.readFileSync(OPENAPI_PATH, "utf8");
-  return yaml.load(source) as OpenAPIDoc;
+  return yaml.load(fs.readFileSync(OPENAPI_PATH, "utf8")) as OpenAPIDoc;
 }
 
 function parseConfig(): ConfigDoc {
-  const source = fs.readFileSync(CONFIG_PATH, "utf8");
-  return yaml.load(source) as ConfigDoc;
-}
-
-function writeHandlersTable(declaration: ts.VariableDeclaration): ts.ObjectLiteralExpression[] {
-  const initializer = declaration.initializer;
-  const isNamed = ts.isIdentifier(declaration.name) && declaration.name.text === "writeHandlers";
-  return isNamed && initializer !== undefined && ts.isObjectLiteralExpression(initializer)
-    ? [initializer]
-    : [];
-}
-
-function findWriteHandlers(sources: ts.SourceFile[]): ts.ObjectLiteralExpression {
-  const tables = sources
-    .flatMap((source) => [...source.statements])
-    .filter(ts.isVariableStatement)
-    .flatMap((statement) => statement.declarationList.declarations.flatMap(writeHandlersTable));
-  if (tables.length !== 1) {
-    throw new Error(`Expected one writeHandlers object literal in src/, found ${tables.length}`);
-  }
-  return tables[0];
-}
-
-function findHandler(sources: ts.SourceFile[], handlerName: string): ts.Statement {
-  const found = sources
-    .flatMap((source) => [...source.statements])
-    .filter(
-      (statement) =>
-        (ts.isFunctionDeclaration(statement) && statement.name?.text === handlerName) ||
-        (ts.isVariableStatement(statement) &&
-          statement.declarationList.declarations.some(
-            (d) => ts.isIdentifier(d.name) && d.name.text === handlerName,
-          )),
-    );
-  if (found.length !== 1) {
-    throw new Error(
-      `Expected one top-level declaration of handler "${handlerName}" in src/, found ${found.length}`,
-    );
-  }
-  return found[0];
-}
-
-function extractWriteHandlers(
-  table: ts.ObjectLiteralExpression,
-): { op: string; handlerName: string }[] {
-  return table.properties.map((property) => {
-    if (
-      !ts.isPropertyAssignment(property) ||
-      !ts.isIdentifier(property.name) ||
-      !ts.isIdentifier(property.initializer)
-    ) {
-      throw new Error(
-        `writeHandlers entry is not \`operation: handlerName\`: ${property.getText()}`,
-      );
-    }
-    return { op: property.name.text, handlerName: property.initializer.text };
-  });
-}
-
-function extractHandlerFields(sources: ts.SourceFile[], handlerName: string): string[] {
-  const fields = new Set<string>();
-  function walkForData(n: ts.Node) {
-    if (
-      ts.isPropertyAccessExpression(n) &&
-      ts.isIdentifier(n.expression) &&
-      n.expression.text === "data"
-    ) {
-      fields.add(n.name.text);
-    }
-    ts.forEachChild(n, walkForData);
-  }
-  ts.forEachChild(findHandler(sources, handlerName), walkForData);
-  return [...fields].sort();
-}
-
-function extractSuccessOperation(sources: ts.SourceFile[], handlerName: string): string | null {
-  let result: string | null = null;
-  const handler = findHandler(sources, handlerName);
-  if (!ts.isFunctionDeclaration(handler)) {
-    return result;
-  }
-  function findSuccessCall(n: ts.Node) {
-    if (
-      ts.isCallExpression(n) &&
-      ts.isIdentifier(n.expression) &&
-      n.expression.text === "successResult"
-    ) {
-      const firstArg = n.arguments.at(0);
-      if (firstArg && ts.isStringLiteral(firstArg)) {
-        result = firstArg.text;
-      }
-      return;
-    }
-    ts.forEachChild(n, findSuccessCall);
-  }
-  findSuccessCall(handler);
-  return result;
+  return yaml.load(fs.readFileSync(CONFIG_PATH, "utf8")) as ConfigDoc;
 }
 
 describe("OpenAPI contract conformance", () => {
-  const sources = parseSources();
   const spec = parseOpenAPI();
   const config = parseConfig();
   const version = fs.readFileSync(VERSION_PATH, "utf8").trim();
+  const writeReq = spec.components.schemas.WriteRequest;
+  const writeSuccess = spec.components.schemas.WriteSuccessResponse;
+  const mappingKeys = Object.keys(writeReq.discriminator!.mapping);
 
-  const runtimeCases = extractWriteHandlers(findWriteHandlers(sources));
-  const runtimeOps = runtimeCases.map((c) => c.op);
-
-  it("runtime dispatches each operation once", () => {
-    expect(new Set(runtimeOps).size).toBe(runtimeOps.length);
+  it("dispatch table matches WriteRequest discriminator mapping keys (source of truth)", () => {
+    expect(new Set(validators.writeOperations)).toEqual(new Set(mappingKeys));
   });
 
-  it("dispatch table matches WriteRequest discriminator mapping keys", () => {
-    const writeReq = spec.components.schemas.WriteRequest;
-    const mappingKeys = Object.keys(writeReq.discriminator.mapping);
-    expect(new Set(mappingKeys)).toEqual(new Set(runtimeOps));
+  it("generated request validators cover every mapped operation and attach", () => {
+    for (const op of mappingKeys) {
+      expect(typeof validators.operationValidators[op]).toBe("function");
+    }
+    expect(typeof validators.validate_attach).toBe("function");
   });
 
-  it("dispatch table matches WriteRequest oneOf refs", () => {
-    const writeReq = spec.components.schemas.WriteRequest;
-    const oneOfRefs = writeReq.oneOf.map((s) => s.$ref.split("/").pop()!);
-    expect(oneOfRefs.length).toBe(runtimeOps.length);
+  it("WriteRequest oneOf refs match mapping exactly", () => {
+    const oneOfRefs = (writeReq.oneOf ?? []).map((s) => s.$ref!.split("/").pop()!);
+    const mappingRefs = Object.values(writeReq.discriminator!.mapping).map((r) => r.split("/").pop()!);
+    expect(new Set(oneOfRefs)).toEqual(new Set(mappingRefs));
     for (const ref of oneOfRefs) {
       const schema = spec.components.schemas[ref];
       expect(schema).toBeDefined();
-      const constVal = schema.properties.operation.const;
-      expect(runtimeOps).toContain(constVal);
+      expect(mappingKeys).toContain(schema.properties!.operation.const as string);
     }
   });
 
-  it("dispatch table matches WriteSuccessResponse discriminator mapping keys", () => {
-    const writeSuccess = spec.components.schemas.WriteSuccessResponse;
-    const mappingKeys = Object.keys(writeSuccess.discriminator.mapping);
-    expect(new Set(mappingKeys)).toEqual(new Set(runtimeOps));
-  });
-
-  it("dispatch table matches WriteSuccessResponse oneOf refs", () => {
-    const writeSuccess = spec.components.schemas.WriteSuccessResponse;
-    const oneOfRefs = writeSuccess.oneOf.map((s) => s.$ref.split("/").pop()!);
-    expect(oneOfRefs.length).toBe(runtimeOps.length);
+  it("WriteSuccessResponse mapping/oneOf match write operations", () => {
+    const successKeys = Object.keys(writeSuccess.discriminator!.mapping);
+    expect(new Set(successKeys)).toEqual(new Set(mappingKeys));
+    const oneOfRefs = (writeSuccess.oneOf ?? []).map((s) => s.$ref!.split("/").pop()!);
+    expect(oneOfRefs.length).toBe(mappingKeys.length);
     for (const ref of oneOfRefs) {
       const schema = spec.components.schemas[ref];
       expect(schema).toBeDefined();
     }
   });
 
-  it("request operation const values match runtime dispatch table", () => {
-    const requestSchemas = runtimeOps.map((op) => {
-      const pascal = op
-        .split("_")
-        .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
-        .join("");
-      const schemaName = pascal + "Request";
-      const schema = spec.components.schemas[schemaName];
-      expect(schema).toBeDefined();
-      return schema.properties.operation.const;
-    });
-    expect(new Set(requestSchemas)).toEqual(new Set(runtimeOps));
-  });
+  it("request and success operation const values match mapping", () => {
+    for (const op of mappingKeys) {
+      const reqRef = writeReq.discriminator!.mapping[op].split("/").pop()!;
+      const reqSchema = spec.components.schemas[reqRef];
+      expect(reqSchema.properties!.operation.const).toBe(op);
 
-  it("success operation const values match runtime dispatch table", () => {
-    const successSchemas = runtimeOps.map((op) => {
-      const pascal = op
-        .split("_")
-        .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
-        .join("");
-      const schemaName = pascal + "Success";
-      const schema = spec.components.schemas[schemaName];
-      expect(schema).toBeDefined();
-      const composition = schema.allOf.find((s) => s.properties?.operation?.const !== undefined);
-      expect(composition).toBeDefined();
-      return composition!.properties.operation.const;
-    });
-    expect(new Set(successSchemas)).toEqual(new Set(runtimeOps));
-  });
-
-  it("handler data.<field> reads match request schema properties", () => {
-    for (const { op, handlerName } of runtimeCases) {
-      const handlerFields = extractHandlerFields(sources, handlerName);
-      const allHandlerFields = new Set(["operation", ...handlerFields]);
-
-      const pascal = op
-        .split("_")
-        .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
-        .join("");
-      const schemaName = pascal + "Request";
-      const schema = spec.components.schemas[schemaName];
-      const schemaProps = new Set(Object.keys(schema.properties ?? {}));
-
-      for (const field of allHandlerFields) {
-        if (!schemaProps.has(field)) {
-          throw new Error(
-            `Handler "${handlerName}" (operation "${op}") reads data.${field} but it is not in the ${schemaName} schema properties: ${[...schemaProps].join(", ")}`,
-          );
-        }
-      }
-    }
-  });
-
-  it("successResult first argument matches dispatch case", () => {
-    for (const { op, handlerName } of runtimeCases) {
-      const successOp = extractSuccessOperation(sources, handlerName);
-      if (successOp === null) {
-        throw new Error(
-          `Handler "${handlerName}" has no statically identifiable successResult call`,
-        );
-      }
-      expect(successOp).toBe(op);
+      const successRef = writeSuccess.discriminator!.mapping[op].split("/").pop()!;
+      const successSchema = spec.components.schemas[successRef];
+      const composition = (successSchema.allOf ?? []).find((s) => s.properties?.operation?.const !== undefined);
+      expect(composition?.properties?.operation?.const).toBe(op);
     }
   });
 
@@ -288,9 +121,18 @@ describe("OpenAPI contract conformance", () => {
   });
 
   it("error response error is a non-blank string", () => {
-    const errorSchema = spec.components.schemas.ErrorResponse.properties.error;
+    const errorSchema = spec.components.schemas.ErrorResponse.properties!.error;
     expect(errorSchema.$ref).toBe("#/components/schemas/NonBlankString");
     expect(spec.components.schemas.NonBlankString.pattern).toBe("\\S");
+  });
+
+  it("NormalizedStringArray contract is explicit (NFC trim, reject blank/non-string, dedupe, preserve order)", () => {
+    const schema = spec.components.schemas.NormalizedStringArray;
+    expect(schema.type).toBe("array");
+    expect((schema.items as SchemaNode).pattern).toBe("\\S");
+    expect(String(schema.description)).toContain("NFC");
+    expect(String(schema.description)).toContain("reject");
+    expect(String(schema.description)).toContain("de-duplicates");
   });
 
   it("version response has all required nested fields", () => {
@@ -298,20 +140,26 @@ describe("OpenAPI contract conformance", () => {
     expect(versionResp.required).toContain("endpoints");
     expect(versionResp.required).toContain("compatibility");
     expect(versionResp.required).toContain("capabilities");
-    expect(versionResp.properties.endpoints.required).toContain("attach");
-    expect(versionResp.properties.endpoints.required).toContain("write");
-    expect(versionResp.properties.endpoints.required).toContain("version");
-    expect(versionResp.properties.compatibility.required).toContain("strict_min_version");
-    expect(versionResp.properties.compatibility.required).toContain("strict_max_version");
-    expect(versionResp.properties.compatibility.required).toContain("tested_zotero_version");
+    expect(versionResp.properties!.endpoints.required).toContain("attach");
+    expect(versionResp.properties!.endpoints.required).toContain("write");
+    expect(versionResp.properties!.endpoints.required).toContain("version");
+    expect(versionResp.properties!.compatibility.required).toContain("strict_min_version");
+    expect(versionResp.properties!.compatibility.required).toContain("strict_max_version");
+    expect(versionResp.properties!.compatibility.required).toContain("tested_zotero_version");
   });
 
   it("attach success response has required top-level fields", () => {
     const attachSuccess = spec.components.schemas.AttachSuccessResponse;
-    const topProps = attachSuccess.allOf[1].required ?? [];
+    const topProps = attachSuccess.allOf![1].required ?? [];
     expect(topProps).toContain("attachment_key");
     expect(topProps).toContain("attachment_id");
     expect(topProps).toContain("message");
     expect(topProps).toContain("handler");
+  });
+
+  it("generated openapi types exist", () => {
+    const text = fs.readFileSync(GENERATED_TYPES, "utf8");
+    expect(text).toContain("export interface components");
+    expect(text).toContain("WriteRequest");
   });
 });

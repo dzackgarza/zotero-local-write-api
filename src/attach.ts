@@ -1,18 +1,12 @@
 import { assertNever, badRequest, isApiError, notFound } from "./errors";
 import { getUserItemOrThrow, selectedCollection, userLibraryID } from "./library";
+import { validateAttachRequest } from "./request-validation";
 import {
-  optionalNonEmptyString,
-  requireNonEmptyString,
-  requirePresent,
-  requireRequestObject,
-} from "./request-fields";
-import {
+  attachSuccessResult,
   type EndpointResult,
   errorResult,
   jsonResult,
   log,
-  type RequestData,
-  successResult,
 } from "./responses";
 
 function resolveAttachFilePath(filePath: string): string {
@@ -44,10 +38,7 @@ async function withAttachmentTemp<T>(use: (directory: nsIFile) => Promise<T>): P
 
 function base64Stream(fileBytesBase64: string): nsIArrayBufferInputStream {
   let binary = atob(fileBytesBase64);
-  let bytes = new Uint8Array(binary.length);
-  for (let index = 0; index < binary.length; index++) {
-    bytes[index] = binary.charCodeAt(index);
-  }
+  let bytes = Uint8Array.from(binary, (char) => char.charCodeAt(0));
   let stream = Cc["@mozilla.org/io/arraybuffer-input-stream;1"].createInstance(
     Ci.nsIArrayBufferInputStream,
   );
@@ -140,20 +131,19 @@ async function importUploadedBytes(
 }
 
 function attachSource(
-  filePath: string | null,
-  fileName: string | null,
-  bytes: string | null,
+  filePath: string | undefined,
+  fileName: string | undefined,
+  bytes: string | undefined,
 ): AttachSource {
-  if (bytes === null) {
-    return {
-      kind: "path",
-      filePath: requirePresent(filePath, "Either file_path or file_bytes_base64 must be provided"),
-    };
+  if (bytes === undefined) {
+    if (filePath === undefined) {
+      throw badRequest("Either file_path or file_bytes_base64 must be provided");
+    }
+    return { kind: "path", filePath };
   }
   let name =
     fileName ??
-    Zotero.File.pathToFile(requirePresent(filePath, "file_name must be a non-empty string"))
-      .leafName;
+    Zotero.File.pathToFile(filePath ?? (() => { throw badRequest("file_name must be a non-empty string"); })()).leafName;
   return { kind: "bytes", fileName: name, bytes };
 }
 
@@ -183,11 +173,11 @@ async function storeAttachmentFile(
 
 type AttachPlacement = { kind: "child"; itemKey: string } | { kind: "standalone" };
 
-function attachPlacement(itemKey: unknown): AttachPlacement {
+function attachPlacement(itemKey: string | undefined): AttachPlacement {
   if (itemKey === undefined) {
     return { kind: "standalone" };
   }
-  return { kind: "child", itemKey: requireNonEmptyString(itemKey, "item_key") };
+  return { kind: "child", itemKey };
 }
 
 type PlacedAttachment = {
@@ -224,37 +214,31 @@ function placeStandalone(): PlacedAttachment {
   };
 }
 
-async function handleFulltextAttach(data: RequestData) {
-  let placement = attachPlacement(data.item_key);
-  let title = requireNonEmptyString(data.title, "title");
-  let filePath = optionalNonEmptyString(data.file_path);
-  let fileName = optionalNonEmptyString(data.file_name);
-  let fileBytesBase64 = optionalNonEmptyString(data.file_bytes_base64);
-
-  let source = attachSource(filePath, fileName, fileBytesBase64);
-  let placed = await placeAttachment(placement);
-  let attachment = await storeAttachmentFile(placed.target, title, source);
-
-  return successResult(
-    "attach_file_to_item",
-    { ...placed.details, file_path: filePath, source_mode: source.kind, title: title },
-    attachedFileFields(attachment, placed),
-  );
-}
-
-function attachedFileFields(attachment: Zotero.Item, placed: PlacedAttachment) {
-  return {
-    attachment_key: attachment.key,
-    attachment_id: attachment.id,
-    message: placed.message,
-    handler: "fulltext-attach",
-  };
-}
-
 export async function handleAttachRequest(data: unknown): Promise<EndpointResult> {
   try {
     log("Received POST request to " + FULLTEXT_ATTACH_PATH + " [v" + PLUGIN_VERSION + "]");
-    return jsonResult(200, await handleFulltextAttach(requireRequestObject(data)));
+    let body = validateAttachRequest(data);
+    let placement = attachPlacement(body.item_key);
+    let title = body.title;
+    let filePath = body.file_path;
+    let fileName = body.file_name;
+    let fileBytesBase64 = body.file_bytes_base64;
+    let source = attachSource(filePath, fileName, fileBytesBase64);
+    let placed = await placeAttachment(placement);
+    let attachment = await storeAttachmentFile(placed.target, title, source);
+
+    return jsonResult(
+      200,
+      attachSuccessResult(
+        { ...placed.details, file_path: filePath ?? null, source_mode: source.kind, title },
+        {
+          attachment_key: attachment.key,
+          attachment_id: attachment.id,
+          message: placed.message,
+          handler: "fulltext-attach",
+        },
+      ),
+    );
   } catch (error) {
     let msg = (error as Error).message;
     let status = isApiError(error) ? error.status : 500;

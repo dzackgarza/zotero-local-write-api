@@ -4,12 +4,12 @@ import {
   copyStoredAttachmentFiles,
   getUserItemOrThrow,
 } from "./library";
-import { requireNonEmptyString } from "./request-fields";
-import { type RequestData, successResult } from "./responses";
+import { successResult } from "./responses";
+import type { components } from "./generated/openapi";
 import { type TagEntry } from "./tags";
 
-export async function handleCopyItem(data: RequestData) {
-  let itemKey = requireNonEmptyString(data.item_key, "item_key");
+export async function handleCopyItem(data: components["schemas"]["CopyItemRequest"]) {
+  let itemKey = data.item_key;
   let original = await getUserItemOrThrow(itemKey);
   let newItem = original.clone(original.libraryID, {
     includeCollections: true,
@@ -110,9 +110,9 @@ async function mergeIntoTarget(sourceItem: Zotero.Item, targetItem: Zotero.Item)
   return { attachments, notes, tags, relations };
 }
 
-export async function handleMergeItems(data: RequestData) {
-  let sourceKey = requireNonEmptyString(data.source_key, "source_key");
-  let targetKey = requireNonEmptyString(data.target_key, "target_key");
+export async function handleMergeItems(data: components["schemas"]["MergeItemsRequest"]) {
+  let sourceKey = data.source_key;
+  let targetKey = data.target_key;
   if (sourceKey === targetKey) {
     throw conflict("Source and target items must be different");
   }

@@ -145,4 +145,22 @@ describe("write failure envelope", () => {
     expect(payload.error).toBe("Request body must be a JSON object");
     expect(payload.details).toEqual({ request: null });
   });
+
+  it("labels structural validation failures with the raw operation and request", async () => {
+    const body = { operation: "set_item_tags", item_key: "ITEM01", tags: ["ok", ""] };
+    const { status, payload } = await writeFailure(body);
+    expect(status).toBe(400);
+    expect(payload.operation).toBe("set_item_tags");
+    expect(payload.error).toBe("tags.1 must be a non-empty string");
+    expect(payload.details).toEqual({ request: body });
+  });
+
+  it("labels an unknown operation carried by the raw body", async () => {
+    const body = { operation: "not_an_operation" };
+    const { status, payload } = await writeFailure(body);
+    expect(status).toBe(400);
+    expect(payload.operation).toBe("not_an_operation");
+    expect(payload.error).toBe("Unsupported operation: not_an_operation");
+    expect(payload.details).toEqual({ request: body });
+  });
 });
