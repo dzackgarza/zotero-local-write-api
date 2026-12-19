@@ -124,7 +124,7 @@ export interface components {
   schemas: {
     /** @description String containing at least one non-whitespace character. */
     NonBlankString: string;
-    /** @description Array of non-blank strings. Runtime trims entries, drops blanks, and de-duplicates. */
+    /** @description Array of non-blank strings. Runtime normalizes each entry to NFC, trims it, rejects blank or non-string entries, and de-duplicates while preserving first-seen order. An explicit empty array is allowed where the operation permits clearing values. */
     NormalizedStringArray: string[];
     ItemKey: components["schemas"]["NonBlankString"];
     CollectionKey: components["schemas"]["NonBlankString"];
@@ -237,7 +237,7 @@ export interface components {
       title: components["schemas"]["NonBlankString"];
       file_path?: components["schemas"]["NonBlankString"];
       file_name?: components["schemas"]["NonBlankString"];
-      /** @description Base64-encoded file bytes. Must be non-blank: the endpoint reads it with the same trim-to-null rule as the other optional strings, so a blank value counts as absent and fails the anyOf below rather than being accepted as bytes. */
+      /** @description Base64-encoded file bytes. Must be non-blank: the endpoint treats a blank value as absent, like other optional string fields, so a blank value fails the anyOf below rather than being accepted as bytes. */
       file_bytes_base64?: components["schemas"]["NonBlankString"];
     } & (unknown | unknown);
     AttachSuccessResponse: components["schemas"]["SuccessEnvelope"] & {

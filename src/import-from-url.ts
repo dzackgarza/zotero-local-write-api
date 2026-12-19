@@ -3,8 +3,8 @@ import { type FallbackMetadata, requireFallbackMetadata, saveFallback } from "./
 import { identifyPage } from "./identify-page";
 import { citationKey, userCollectionIDs, userLibraryID } from "./library";
 import { adoptPdf, hasStoredPdf, storePdf, withRecognizedPdf } from "./pdf-recognition";
-import { normalizeStringList, requireBoolean } from "./request-fields";
-import { type RequestData, successResult } from "./responses";
+import { type JsonPayload, successResult } from "./responses";
+import type { components } from "./generated/openapi";
 import { fetchSource, requireHttpUrl, withSourceDirectory } from "./source-fetch";
 import { identifierText, identifyByIdentifier } from "./source-methods";
 import {
@@ -218,26 +218,13 @@ async function importSource(
   };
 }
 
-// The collections of the request, and its store_attachments, which is true when absent.
-async function saveTarget(data: RequestData, collectionKeys: string[]): Promise<SaveTarget> {
-  return {
-    collectionIDs: await userCollectionIDs(collectionKeys),
-    storeAttachments:
-      data.store_attachments === undefined
-        ? true
-        : requireBoolean(data.store_attachments, "store_attachments"),
-  };
-}
 
-export async function handleImportFromUrl(data: RequestData) {
+export async function handleImportFromUrl(data: components["schemas"]["ImportFromUrlRequest"]) {
   let url = requireHttpUrl(data.url);
   let fallback =
     data.fallback_metadata === undefined ? null : requireFallbackMetadata(data.fallback_metadata);
-  let collectionKeys =
-    data.collection_keys === undefined
-      ? []
-      : normalizeStringList(data.collection_keys, "collection_keys");
-  let target = await saveTarget(data, collectionKeys);
+  let collectionKeys = data.collection_keys ?? [];
+  let target = { collectionIDs: await userCollectionIDs(collectionKeys), storeAttachments: data.store_attachments ?? true };
 
   let attempts: Attempt[] = [];
   let { source, outcome } = await withSourceDirectory((directory) =>

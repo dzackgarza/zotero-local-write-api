@@ -252,7 +252,9 @@ components:
         type: string
         pattern: \S
       description: >
-        Array of non-blank strings. Runtime trims entries, drops blanks, and de-duplicates.
+        Array of non-blank strings. Runtime normalizes each entry to NFC, trims it,
+        rejects blank or non-string entries, and de-duplicates while preserving first-seen order.
+        An explicit empty array is allowed where the operation permits clearing values.
 
     ItemKey:
       $ref: '#/components/schemas/NonBlankString'
@@ -502,7 +504,7 @@ components:
             - $ref: '#/components/schemas/NonBlankString'
           contentEncoding: base64
           description: >
-            Base64-encoded file bytes. Must be non-blank: the endpoint reads it with the same trim-to-null rule as the other optional strings, so a blank value counts as absent and fails the anyOf below rather than being accepted as bytes.
+            Base64-encoded file bytes. Must be non-blank: the endpoint treats a blank value as absent, like other optional string fields, so a blank value fails the anyOf below rather than being accepted as bytes.
 
       allOf:
         - description: >

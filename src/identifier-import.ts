@@ -1,8 +1,8 @@
 import { badRequest, errorText, isApiError, notFound } from "./errors";
 import { type FiledWork, fileWork, saveForTarget, saveWithItemSaver } from "./import-from-url";
 import { citationKeys, userCollectionIDs, userLibraryID } from "./library";
-import { normalizeStringList, requireNonEmptyString } from "./request-fields";
-import { type RequestData, successResult } from "./responses";
+import { successResult } from "./responses";
+import type { components } from "./generated/openapi";
 import {
   createImportTranslator,
   createTranslateSearch,
@@ -58,12 +58,9 @@ function saveImportedWork(collectionIDs: number[]) {
     );
 }
 
-export async function handleImportBibTeX(data: RequestData) {
-  let bibtex = requireNonEmptyString(data.bibtex, "bibtex");
-  let collectionKeys =
-    data.collection_keys === undefined
-      ? []
-      : normalizeStringList(data.collection_keys, "collection_keys");
+export async function handleImportBibTeX(data: components["schemas"]["ImportBibtexRequest"]) {
+  let bibtex = data.bibtex;
+  let collectionKeys = data.collection_keys ?? [];
   let collectionIDs = await userCollectionIDs(collectionKeys);
   let filed = await fileWork(
     await translateBibTeX(bibtex),
@@ -203,12 +200,9 @@ async function fileIdentifiers(
   return filed;
 }
 
-export async function handleImportByIdentifier(data: RequestData) {
-  let raw = requireNonEmptyString(data.identifier, "identifier");
-  let collectionKeys =
-    data.collection_keys === undefined
-      ? []
-      : normalizeStringList(data.collection_keys, "collection_keys");
+export async function handleImportByIdentifier(data: components["schemas"]["ImportByIdentifierRequest"]) {
+  let raw = data.identifier;
+  let collectionKeys = data.collection_keys ?? [];
   let collections = await userCollectionIDs(collectionKeys);
 
   let filed = await fileIdentifiers(extractIdentifiers(raw), collections);

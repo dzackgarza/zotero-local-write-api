@@ -27,11 +27,10 @@ When you change a module under `src/`, update `openapi.yaml` in the same diff fo
   Update `VersionResponse` or `AttachSuccessResponse`.
 
 `bun run openapi:contract` runs `tests/openapi-contract.test.ts`.
-The test parses each `src/*.ts` module with the TypeScript compiler API.
-It requires exactly one `writeHandlers` table and exactly one top-level declaration of each handler it names.
-It asserts that `openapi.yaml` matches the `writeHandlers` entries 1:1.
-It also asserts that `openapi.yaml` matches the handler field reads and the `successResult` calls 1:1.
-The rule above is a reminder; the test is the authority.
+The test asserts that the OpenAPI `WriteRequest` mapping, request/response operation schemas, and generated request validators stay in sync.
+Request validation at the `/write` and `/attach` boundary is generated from `openapi.yaml` (`src/generated/request-validators.js`), and request/response types come from `src/generated/openapi.ts`.
+The handler table in `src/write.ts` is typed against the generated `WriteRequest` operation union, so missing/mismatched handlers and request shapes fail typecheck.
+The rule above is a reminder; the tests and typecheck are the authority.
 
 Validate before commit:
 

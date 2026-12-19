@@ -1,6 +1,7 @@
 import { identifyPage } from "./identify-page";
 import { withRecognizedPdf } from "./pdf-recognition";
-import { type JsonPayload, type RequestData, successResult } from "./responses";
+import { type JsonPayload, successResult } from "./responses";
+import type { components } from "./generated/openapi";
 import { fetchSource, requireHttpUrl, withSourceDirectory } from "./source-fetch";
 import { identifierText, identifyByIdentifier } from "./source-methods";
 import {
@@ -91,7 +92,7 @@ async function resolveSource(
   return identification === null ? null : resolveIdentification(identification);
 }
 
-export async function handleResolveUrl(data: RequestData) {
+export async function handleResolveUrl(data: components["schemas"]["ResolveUrlRequest"]) {
   let url = requireHttpUrl(data.url);
   let attempts: Attempt[] = [];
   let { source, resolution } = await withSourceDirectory(async (directory) => {

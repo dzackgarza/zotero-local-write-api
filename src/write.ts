@@ -31,7 +31,6 @@ import {
   handleUpdateItemFields,
   handleUpdateNote,
 } from "./items";
-import { requireNonEmptyString, requireRequestObject } from "./request-fields";
 import { handleResolveUrl } from "./resolve-url";
 import {
   type EndpointResult,
@@ -39,8 +38,6 @@ import {
   type JsonPayload,
   jsonResult,
   log,
-  type RequestData,
-  successResult,
 } from "./responses";
 import { SOURCE_REMEDIATION, SourceNotIdentifiedError } from "./source-results";
 import {
@@ -53,9 +50,13 @@ import {
   handleSetItemTags,
 } from "./tags";
 import { getSyncRunner } from "./zotero-api";
+import {
+  dispatchWrite,
+  type WriteHandlerTable,
+  validateWriteRequest,
+} from "./request-validation";
 
-async function handleSync(data: RequestData) {
-  void data;
+async function handleSync(_data: unknown) {
   let runner = getSyncRunner();
   if (!runner) {
     throw new Error("Zotero.Sync.Runner.sync is unavailable");
@@ -64,8 +65,8 @@ async function handleSync(data: RequestData) {
   return successResult("sync", { triggered: true, completed: result !== false });
 }
 
-async function handleRunJavascript(data: RequestData) {
-  let code = requireNonEmptyString(data.code, "code");
+async function handleRunJavascript(data: { code: string }) {
+  let code = data.code;
   type AsyncFunctionConstructor = new (
     ...args: string[]
   ) => (zotero: typeof Zotero) => Promise<unknown>;
@@ -80,9 +81,27 @@ async function handleRunJavascript(data: RequestData) {
   return successResult("run_javascript", { result: serialized });
 }
 
-type WriteHandler = (data: RequestData) => JsonPayload | Promise<JsonPayload>;
+function successResult(
+  operation: string,
+  details?: JsonPayload,
+  extra?: JsonPayload,
+): JsonPayload {
+  let payload: JsonPayload = {
+    success: true,
+    operation,
+    stage: "completed",
+    version: PLUGIN_VERSION,
+  };
+  if (details) {
+    payload.details = details;
+  }
+  if (extra) {
+    return { ...payload, ...extra };
+  }
+  return payload;
+}
 
-let writeHandlers: Record<string, WriteHandler> = {
+const writeHandlers = {
   sync: handleSync,
   run_javascript: handleRunJavascript,
   update_item_fields: handleUpdateItemFields,
@@ -123,25 +142,15 @@ let writeHandlers: Record<string, WriteHandler> = {
   find_items_by_citation_key: handleFindItemsByCitationKey,
   get_collection_items: handleGetCollectionItems,
   get_saved_search_items: handleGetSavedSearchItems,
-};
-
-async function runWrite(data: RequestData) {
-  let operation = requireNonEmptyString(data.operation, "operation");
-  if (!Object.hasOwn(writeHandlers, operation)) {
-    throw badRequest("Unsupported operation: " + operation);
-  }
-  return writeHandlers[operation](data);
-}
+} satisfies WriteHandlerTable;
 
 export async function handleWriteRequest(data: unknown): Promise<EndpointResult> {
   let operationLabel = "unknown_operation";
   try {
-    let body = requireRequestObject(data);
-    if (typeof body.operation === "string") {
-      operationLabel = body.operation;
-    }
+    let body = validateWriteRequest(data);
+    operationLabel = body.operation;
     log("Received POST request to " + LOCAL_WRITE_PATH + " [operation=" + operationLabel + "]");
-    return jsonResult(200, await runWrite(body));
+    return jsonResult(200, (await dispatchWrite(writeHandlers, body as never)) as JsonPayload);
   } catch (error) {
     return writeError(error, operationLabel, data);
   }
