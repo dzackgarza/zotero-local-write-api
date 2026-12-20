@@ -65,7 +65,10 @@ Build-time constants and Zotero's `APP_SHUTDOWN` are ambient declarations in `sr
 | `identifier-import.ts` | `import_bibtex`, `import_by_identifier` |
 | `import-from-url.ts`, `fallback-metadata.ts` | `import_from_url` |
 | `resolve-url.ts` | `resolve_url` |
-| `source-results.ts`, `source-fetch.ts`, `source-methods.ts`, `identify-page.ts`, `metadata-services.ts`, `pdf-recognition.ts`, `duplicates.ts` | Source identification shared by `import_from_url` and `resolve_url` |
+| `source-identification.ts` | Shared source fetch/identify pipeline for `import_from_url` and `resolve_url` |
+| `translation.ts` | Shared BibTeX/identifier translation (no save, no cardinality policy) |
+| `work-filing.ts` | Shared existing/new item filing and ItemSaver save |
+| `source-results.ts`, `source-fetch.ts`, `source-methods.ts`, `identify-page.ts`, `metadata-services.ts`, `pdf-recognition.ts`, `duplicates.ts` | Source identification support shared by `import_from_url` and `resolve_url` |
 
 ## Local Zotero Runtime Proof
 

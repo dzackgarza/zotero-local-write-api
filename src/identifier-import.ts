@@ -1,19 +1,10 @@
-import { badRequest, errorText, isApiError, notFound } from "./errors";
-import { type FiledWork, fileWork, saveForTarget, saveWithItemSaver } from "./import-from-url";
-import { citationKeys, userCollectionIDs, userLibraryID } from "./library";
+import { badRequest, errorText, notFound } from "./errors";
+import { type FiledWork, fileTranslatorWork, makeItemSaver, saveForTarget, saveWithItemSaver } from "./work-filing";
+import { citationKeys, userCollectionIDs } from "./library";
 import { successResult } from "./responses";
 import type { components } from "./generated/openapi";
-import {
-  createImportTranslator,
-  createTranslateSearch,
-  findIdentifiers,
-  type Identifier,
-  type TranslatorItemJSON,
-  type ZoteroTranslateApi,
-  type ZoteroTranslateSearchApi,
-} from "./zotero-api";
-
-export let BIBTEX_TRANSLATOR_ID = "9cb70025-a888-4a29-a210-93ec52da40d4";
+import { BIBTEX_TRANSLATOR_ID, translateBibTeX as translateBibTeXItems, translateIdentifier as runIdentifierTranslation } from "./translation";
+import { findIdentifiers, type Identifier, type TranslatorItemJSON } from "./zotero-api";
 
 function extractIdentifiers(raw: string): Identifier[] {
   let identifiers = findIdentifiers(raw);
@@ -35,10 +26,7 @@ async function importedItemsFields(items: Zotero.Item[]) {
 }
 
 async function translateBibTeX(bibtex: string): Promise<TranslatorItemJSON> {
-  let translator = createImportTranslator();
-  translator.setTranslator(BIBTEX_TRANSLATOR_ID);
-  translator.setString(bibtex);
-  let works = await translator.translate({ libraryID: false, saveAttachments: false });
+  let works = await translateBibTeXItems(bibtex);
   if (works.length !== 1) {
     throw badRequest("import_bibtex takes exactly one BibTeX entry, found " + works.length);
   }
@@ -46,23 +34,15 @@ async function translateBibTeX(bibtex: string): Promise<TranslatorItemJSON> {
 }
 
 function saveImportedWork(collectionIDs: number[]) {
-  let { ItemSaver } = Zotero.Translate as ZoteroTranslateApi;
   return (json: TranslatorItemJSON) =>
-    saveWithItemSaver(
-      new ItemSaver({
-        libraryID: userLibraryID(),
-        collections: collectionIDs.length ? collectionIDs : false,
-        attachmentMode: ItemSaver.ATTACHMENT_MODE_FILE,
-      }),
-      json,
-    );
+    saveWithItemSaver(makeItemSaver(collectionIDs, "file"), json);
 }
 
 export async function handleImportBibTeX(data: components["schemas"]["ImportBibtexRequest"]) {
   let bibtex = data.bibtex;
   let collectionKeys = data.collection_keys ?? [];
   let collectionIDs = await userCollectionIDs(collectionKeys);
-  let filed = await fileWork(
+  let filed = await fileTranslatorWork(
     await translateBibTeX(bibtex),
     collectionIDs,
     saveImportedWork(collectionIDs),
@@ -80,48 +60,18 @@ export async function handleImportBibTeX(data: components["schemas"]["ImportBibt
   );
 }
 
-async function identifierSearch(identifier: Identifier): Promise<ZoteroTranslateSearchApi> {
-  let search = createTranslateSearch();
-  search.setIdentifier(identifier);
-  let translators = await search.getTranslators();
-  if (translators.length === 0) {
+async function translateIdentifier(identifier: Identifier): Promise<TranslatorItemJSON[]> {
+  let resolved = await runIdentifierTranslation(identifier);
+  if (resolved.outcome === "no_translator") {
     throw notFound("No translator available for identifier: " + JSON.stringify(identifier));
   }
-  search.setTranslator(translators);
-  return search;
-}
-
-async function translateIdentifier(identifier: Identifier): Promise<TranslatorItemJSON[]> {
-  let search = await identifierSearch(identifier);
-  let failures = recordTranslatorFailures(search);
-  let works: TranslatorItemJSON[];
-  try {
-    works = await search.translate({ libraryID: false, saveAttachments: false });
-  } catch (error) {
-    if (isApiError(error)) {
-      throw error;
-    }
-    throw identifierFailure(identifier, error, failures);
+  if (resolved.outcome === "failed") {
+    throw identifierFailure(identifier, resolved.error, resolved.failures);
   }
-  if (works.length === 0) {
+  if (resolved.items.length === 0) {
     throw notFound("No item found for identifier: " + JSON.stringify(identifier));
   }
-  return works;
-}
-
-function recordTranslatorFailures(search: ZoteroTranslateSearchApi): unknown[] {
-  let failures: unknown[] = [];
-  let complete = search.complete;
-  if (typeof complete !== "function") {
-    return failures;
-  }
-  search.complete = function (returnValue: boolean, error?: unknown) {
-    if (!returnValue && error !== undefined && error !== null) {
-      failures.push(error);
-    }
-    return complete.call(search, returnValue, error);
-  };
-  return failures;
+  return resolved.items;
 }
 
 const arxivApiHosts = ["arxiv.org", "export.arxiv.org"];
@@ -194,7 +144,7 @@ async function fileIdentifiers(
   let filed: FiledWork[] = [];
   for (let identifier of identifiers) {
     for (let work of await translateIdentifier(identifier)) {
-      filed.push(await fileWork(work, collectionIDs, saveFromSearch));
+      filed.push(await fileTranslatorWork(work, collectionIDs, saveFromSearch));
     }
   }
   return filed;

@@ -18,10 +18,16 @@ export type Attempt = { method: SourceMethod; outcome: AttemptOutcome; message: 
 
 export class SourceNotIdentifiedError extends ApiError {
   attempts: Attempt[];
-  constructor(message: string, attempts: Attempt[]) {
+  // The URL the source answered at after redirects. Set when a response was
+  // downloaded but its body was not a supported source; absent for method misses.
+  finalUrl?: string;
+  constructor(message: string, attempts: Attempt[], finalUrl?: string) {
     super(422, message);
     this.name = "SourceNotIdentifiedError";
     this.attempts = attempts;
+    if (finalUrl !== undefined) {
+      this.finalUrl = finalUrl;
+    }
   }
 }
 
@@ -94,6 +100,9 @@ export type DownloadedPdf = { finalUrl: string; file: string };
 export type FetchedSource =
   | ({ kind: "pdf" } & DownloadedPdf)
   | { kind: "html"; finalUrl: string; document: Document };
+// A response that was fetched but is neither HTML nor PDF.
+export type UnsupportedSource = { kind: "unsupported"; finalUrl: string; contentType: string | null };
+export type DownloadedSource = FetchedSource | UnsupportedSource;
 export type BibliographicSeed = { title: string; surname: string; year: string | null };
 export type ServiceCandidate = {
   title: string;

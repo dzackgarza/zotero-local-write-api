@@ -1,9 +1,8 @@
-import { BIBTEX_TRANSLATOR_ID } from "./identifier-import";
 import { requestService, responseTextOf, runTranslation } from "./source-fetch";
-import { type Identification, type MethodResult, miss } from "./source-results";
+import { errorText } from "./errors";
+import { type Identification, type MethodResult, miss, serviceFailure } from "./source-results";
+import { translateBibTeX as translateBibTeXItems, translateIdentifier as runIdentifierTranslation } from "./translation";
 import {
-  createImportTranslator,
-  createTranslateSearch,
   createTranslateWeb,
   findIdentifiers,
   type Identifier,
@@ -108,20 +107,16 @@ export function identifierKey(identifier: Identifier): string {
 export async function resolveIdentifier(
   identifier: Identifier,
 ): Promise<MethodResult<TranslatorItemJSON>> {
-  let search = createTranslateSearch();
-  search.setIdentifier(identifier);
-  let translators = await search.getTranslators();
-  if (translators.length === 0) {
+  let resolved = await runIdentifierTranslation(identifier);
+  if (resolved.outcome === "no_translator") {
     return miss("no_match", "no translator resolves " + JSON.stringify(identifier));
   }
-  search.setTranslator(translators);
-  let items = await runTranslation(() =>
-    search.translate({ libraryID: false, saveAttachments: false }),
-  );
-  if (items.outcome === "failed") {
-    return items;
+  if (resolved.outcome === "failed") {
+    // Indirect identification reports the translator failure as a method failure.
+    let texts = [resolved.error, ...resolved.failures].map((value) => errorText(value));
+    return serviceFailure(texts.filter((t, i) => texts.indexOf(t) === i).join("; "));
   }
-  return singleItem(items.value, JSON.stringify(identifier) + " resolved to");
+  return singleItem(resolved.items, JSON.stringify(identifier) + " resolved to");
 }
 
 // Zotero.Utilities.extractIdentifiers takes any bare number of up to nine
@@ -190,14 +185,10 @@ async function importPublishedBibTeX(bibUrl: string): Promise<MethodResult<Trans
   if (xhr.outcome === "failed") {
     return xhr;
   }
-  let translator = createImportTranslator();
-  translator.setTranslator(BIBTEX_TRANSLATOR_ID);
-  translator.setString(responseTextOf(xhr.value, bibUrl));
-  let items = await runTranslation(() =>
-    translator.translate({ libraryID: false, saveAttachments: false }),
-  );
-  if (items.outcome === "failed") {
-    return items;
+  try {
+    let items = await translateBibTeXItems(responseTextOf(xhr.value, bibUrl));
+    return singleItem(items, bibUrl + " holds");
+  } catch (error) {
+    return serviceFailure(String(error));
   }
-  return singleItem(items.value, bibUrl + " holds");
 }

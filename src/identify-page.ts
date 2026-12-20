@@ -19,7 +19,7 @@ import { createTranslateWeb, type WebTranslatorInfo } from "./zotero-api";
 // other embedded tags (translators/Embedded Metadata.js).
 let EMBEDDED_METADATA_TRANSLATOR_ID = "951c027d-74ac-47d4-a107-9c3069ab7b48";
 
-type PageIdentification = Identification & { method: SourceMethod };
+export type PageIdentification = Identification & { method: SourceMethod };
 
 // Records that a method had nothing to work on.
 function recordNoMatch(attempts: Attempt[], method: SourceMethod, message: string): void {

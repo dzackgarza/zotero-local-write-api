@@ -3,9 +3,8 @@ import { ApiError, assertNever, badRequest } from "./errors";
 import { requireNonEmptyString } from "./request-fields";
 import {
   answered,
-  type FetchedSource,
+  type DownloadedSource,
   type ServiceAnswer,
-  SourceNotIdentifiedError,
   serviceFailure,
 } from "./source-results";
 import { isHttpFailure, type TranslatorItemJSON } from "./zotero-api";
@@ -72,7 +71,7 @@ export function requireHttpUrl(value: unknown): string {
 // (http.js `_requestInternal`: at most 3 meta redirects; utilities_internal.js
 // `blobToHTMLDocument`). The body is saved in `directory`, where a PDF source's file stays
 // for recognition and storage; see withSourceDirectory.
-export function fetchSource(url: string, directory: string): Promise<FetchedSource> {
+export function fetchSource(url: string, directory: string): Promise<DownloadedSource> {
   return fetchFollowingMetaRefresh(url, directory, 0);
 }
 
@@ -94,7 +93,7 @@ async function fetchFollowingMetaRefresh(
   url: string,
   directory: string,
   metaRedirects: number,
-): Promise<FetchedSource> {
+): Promise<DownloadedSource> {
   let path = await IOUtils.createUniqueFile(directory, "body");
   let response = await downloadSource(url, path);
   return downloadedSource(response, url, { directory, path }, metaRedirects);
@@ -106,7 +105,7 @@ async function downloadedSource(
   url: string,
   body: { directory: string; path: string },
   metaRedirects: number,
-): Promise<FetchedSource> {
+): Promise<DownloadedSource> {
   let finalUrl = finalResponseUrl(response, url);
   let contentType = response.headers.get("Content-Type");
   let kind = sourceBody(contentType, finalUrl);
@@ -115,18 +114,11 @@ async function downloadedSource(
       return { kind: "pdf", finalUrl, file: body.path };
     case "html":
       return htmlSource(body, finalUrl, metaRedirects);
-    case "unidentified":
-      throw sourceNotIdentified(contentType);
+    case "unsupported":
+      return { kind: "unsupported", finalUrl, contentType };
     default:
       return assertNever(kind);
   }
-}
-
-function sourceNotIdentified(contentType: string | null): SourceNotIdentifiedError {
-  return new SourceNotIdentifiedError(
-    "Source is neither an HTML page nor a PDF (Content-Type: " + String(contentType) + ")",
-    [],
-  );
 }
 
 // An HTML page, or the source its meta refresh names while fewer than 3 were followed.
@@ -134,7 +126,7 @@ async function htmlSource(
   body: { directory: string; path: string },
   finalUrl: string,
   metaRedirects: number,
-): Promise<FetchedSource> {
+): Promise<DownloadedSource> {
   // zotero-types declares blobToHTMLDocument as answering a Document, but the function
   // is async (utilities_internal.js), so its answer is awaited as a promise.
   let page = await Promise.resolve(
@@ -177,7 +169,7 @@ function finalResponseUrl(response: Response, url: string): string {
 }
 
 // What a downloaded source's body is.
-type SourceBody = "pdf" | "html" | "unidentified";
+type SourceBody = "pdf" | "html" | "unsupported";
 
 // The body a Content-Type declares, in order: the PDF type anywhere in it declares a PDF,
 // and an HTML media type declares an HTML page.
@@ -195,7 +187,7 @@ function sourceBody(contentType: string | null, finalUrl: string): SourceBody {
   if (declared !== undefined) {
     return declared[1];
   }
-  return new URL(finalUrl).pathname.toLowerCase().endsWith(".pdf") ? "pdf" : "unidentified";
+  return new URL(finalUrl).pathname.toLowerCase().endsWith(".pdf") ? "pdf" : "unsupported";
 }
 // A text request that succeeded always has a body; a null body is a fault.
 export function responseTextOf(xhr: XMLHttpRequest, url: string): string {

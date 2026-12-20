@@ -117,3 +117,26 @@ test("fallback_metadata without a year is rejected and creates nothing", async (
   expect(response.status).toBe(400);
   expect(await entriesTitled(title)).toEqual([]);
 });
+
+// Issue #72 / spec audit ZLWA-072-REDIRECT-01: when a redirect lands on an
+// unsupported body, a successful caller-metadata fallback must report the final
+// URL after redirects (the downloaded response's URL), not the original request URL.
+test("a redirected unsupported body with fallback_metadata reports the final URL", async () => {
+  const finalPath = `/plain-redirect-final-${uid}`;
+  const finalUrl = server.serve(finalPath, { body: "not html or pdf", type: "text/plain" });
+  const startUrl = server.redirect(`/plain-redirect-start-${uid}`, finalUrl);
+  const metadata = fallbackMetadata("redirect-unsupported");
+  const data = await session.importFromUrl(startUrl, { fallback_metadata: metadata });
+  expect(data.method).toBe("caller_metadata");
+  expect(data.existing).toBe(false);
+  expect(data.details.final_url).toBe(finalUrl);
+  expect(server.requestCount(finalPath)).toBe(1);
+  expect(server.requestCount(`/plain-redirect-start-${uid}`)).toBe(1);
+
+  const { error, response } = await client.POST("/write", {
+    body: { operation: "import_from_url", url: startUrl },
+  });
+  expect(response.status).toBe(422);
+  if (error === undefined) throw new Error("expected the error branch");
+  expect(error.stage).toBe("identify_source");
+});

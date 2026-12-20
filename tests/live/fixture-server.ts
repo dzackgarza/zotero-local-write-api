@@ -7,7 +7,9 @@
  * interval after the headers, as a server that streams a large file slowly does.
  */
 type Pacing = { chunks: number; secondsBetweenChunks: number };
-type Fixture = { body: string; type: string; pacing?: Pacing };
+type Fixture =
+  | { kind?: "body"; body: string; type: string; pacing?: Pacing }
+  | { kind: "redirect"; location: string; status?: 301 | 302 | 303 | 307 | 308 };
 /** A fixture the server serves, and the number of requests it has answered with it. */
 type Served = { fixture: Fixture; requests: number };
 
@@ -57,6 +59,11 @@ export class FixtureServer {
     this.server.stop(true);
   }
 
+  /** Serve a redirect at `path` to `location` and return its absolute URL. */
+  redirect(path: string, location: string, status: 301 | 302 | 303 | 307 | 308 = 302): string {
+    return this.serve(path, { kind: "redirect", location, status } as Fixture);
+  }
+
   private answer(request: Request): Response {
     const path = new URL(request.url).pathname;
     const served = this.served.get(path);
@@ -65,11 +72,15 @@ export class FixtureServer {
     }
     served.requests += 1;
     const { fixture } = served;
-    const headers = { "Content-Type": fixture.type };
-    if (fixture.pacing === undefined) {
-      return new Response(fixture.body, { headers });
+    if ("kind" in fixture && fixture.kind === "redirect") {
+      return new Response(null, { status: fixture.status ?? 302, headers: { Location: fixture.location } });
     }
-    return new Response(pacedBody(fixture.body, fixture.pacing), { headers });
+    const body = fixture as { body: string; type: string; pacing?: Pacing };
+    const headers = { "Content-Type": body.type };
+    if (body.pacing === undefined) {
+      return new Response(body.body, { headers });
+    }
+    return new Response(pacedBody(body.body, body.pacing), { headers });
   }
 }
 

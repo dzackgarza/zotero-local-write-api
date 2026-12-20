@@ -1,15 +1,11 @@
-import { identifyPage } from "./identify-page";
-import { withRecognizedPdf } from "./pdf-recognition";
 import { type JsonPayload, successResult } from "./responses";
 import type { components } from "./generated/openapi";
-import { fetchSource, requireHttpUrl, withSourceDirectory } from "./source-fetch";
-import { identifierText, identifyByIdentifier } from "./source-methods";
+import { requireHttpUrl, withSourceDirectory } from "./source-fetch";
+import { identifySource, type IdentifiedWork, type RecognizedPdfWork } from "./source-identification";
 import {
   type Attempt,
-  type DownloadedPdf,
-  type FetchedSource,
+  type DownloadedSource,
   type Identification,
-  recordAttempt,
   type SourceMethod,
   SourceNotIdentifiedError,
   translatorDetails,
@@ -36,9 +32,7 @@ function itemToCsl(item: TranslatorItemJSON): CslItem {
   return utilities.Item.itemToCSLJSON(item);
 }
 
-function resolveIdentification(
-  identification: Identification & { method: SourceMethod },
-): Resolution {
+function resolveIdentification(identification: IdentifiedWork): Resolution {
   return {
     csl: itemToCsl(identification.json),
     itemType: identification.json.itemType,
@@ -47,61 +41,42 @@ function resolveIdentification(
   };
 }
 
-async function resolveByRecognition(
-  pdf: DownloadedPdf,
-  attempts: Attempt[],
-): Promise<Resolution | null> {
-  let recognized = recordAttempt(
-    attempts,
-    "pdf_recognition",
-    await withRecognizedPdf(pdf, async ({ identification }) => identification),
-  );
-  return recognized === null
-    ? null
-    : resolveIdentification({ ...recognized, method: "pdf_recognition" });
+function resolveRecognized(recognized: RecognizedPdfWork): Identification & { message: string } {
+  return { ...recognized.identification, message: recognized.identification.message };
 }
 
-async function resolvePdfSource(
-  requestedUrl: string,
-  pdf: DownloadedPdf,
-  attempts: Attempt[],
-): Promise<Resolution | null> {
-  let recognized = await resolveByRecognition(pdf, attempts);
-  if (recognized) {
-    return recognized;
-  }
-  let byIdentifier = recordAttempt(
-    attempts,
-    "identifier",
-    await identifyByIdentifier(identifierText([requestedUrl, pdf.finalUrl], null)),
-  );
-  return byIdentifier === null
-    ? null
-    : resolveIdentification({ ...byIdentifier, method: "identifier" });
+function isIdentifiedWork<T extends { message: string }>(
+  identified: IdentifiedWork | { consumed: T; method: "pdf_recognition" } | null,
+): identified is IdentifiedWork {
+  return identified !== null && "json" in identified;
 }
 
-async function resolveSource(
-  url: string,
-  source: FetchedSource,
-  attempts: Attempt[],
-): Promise<Resolution | null> {
-  if (source.kind === "pdf") {
-    return resolvePdfSource(url, source, attempts);
+function noIdentificationError(url: string, source: DownloadedSource, attempts: Attempt[]): SourceNotIdentifiedError {
+  if (source.kind === "unsupported") {
+    return new SourceNotIdentifiedError(
+      "Source is neither an HTML page nor a PDF (Content-Type: " + String(source.contentType) + ")",
+      attempts,
+      source.finalUrl,
+    );
   }
-  let identification = await identifyPage(url, source.finalUrl, source.document, attempts);
-  return identification === null ? null : resolveIdentification(identification);
+  return new SourceNotIdentifiedError("No method identified the source: " + url, attempts, source.finalUrl);
 }
 
 export async function handleResolveUrl(data: components["schemas"]["ResolveUrlRequest"]) {
   let url = requireHttpUrl(data.url);
   let attempts: Attempt[] = [];
   let { source, resolution } = await withSourceDirectory(async (directory) => {
-    let source = await fetchSource(url, directory);
-    return { source, resolution: await resolveSource(url, source, attempts) };
+    let { source, identified } = await identifySource(url, directory, attempts, async (recognized) =>
+      resolveRecognized(recognized),
+    );
+    if (identified === null) {
+      throw noIdentificationError(url, source, attempts);
+    }
+    if (!isIdentifiedWork(identified)) {
+      return { source, resolution: resolveIdentification({ ...identified.consumed, method: "pdf_recognition" }) };
+    }
+    return { source, resolution: resolveIdentification(identified) };
   });
-  if (resolution === null) {
-    throw new SourceNotIdentifiedError("No method identified the source: " + url, attempts);
-  }
 
   return successResult(
     "resolve_url",

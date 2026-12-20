@@ -1,14 +1,16 @@
-import { type DuplicateKeys, fileExistingItem, findExistingItem } from "./duplicates";
+import { duplicateKeysFromJSON } from "./duplicates";
 import { badRequest } from "./errors";
 import { userLibraryID } from "./library";
 import { storePdf } from "./pdf-recognition";
 import { requireNonEmptyString, requireObject, requireString } from "./request-fields";
 import {
-  type FetchedSource,
+  type DownloadedSource,
   type ImportOutcome,
   type SaveTarget,
   UNRESOLVED_TAG,
 } from "./source-results";
+import { type TranslatorItemJSON } from "./zotero-api";
+import { fileWork } from "./work-filing";
 
 // ── fallback_metadata ───────────────────────────────────────────────
 // What the caller asserts about a source that no method identifies. The item
@@ -48,21 +50,38 @@ export function requireFallbackMetadata(value: unknown): FallbackMetadata {
   return { title, creators, year };
 }
 
+// The one work the caller's metadata describes. Both the native Item save and
+// the duplicate keys are derived from this value, so the keys are exactly those
+// of the item that would be saved.
+type FallbackWork = TranslatorItemJSON & {
+  itemType: "document";
+  title: string;
+  date: string;
+  url: string;
+  creators: { firstName?: string; lastName: string; creatorType: "author" }[];
+  tags: string[];
+};
+
+function fallbackWorkData(url: string, fallback: FallbackMetadata): FallbackWork {
+  return {
+    itemType: "document",
+    title: fallback.title,
+    date: fallback.year,
+    url,
+    creators: fallback.creators.map((creator) => ({ ...creator, creatorType: "author" as const })),
+    tags: [UNRESOLVED_TAG],
+  };
+}
+
 // A new document item with the caller's metadata and UNRESOLVED_TAG.
-async function saveFallbackItem(
-  url: string,
-  fallback: FallbackMetadata,
-  collectionIDs: number[],
-): Promise<Zotero.Item> {
-  let item = new Zotero.Item("document");
+async function saveFallbackItem(work: FallbackWork, collectionIDs: number[]): Promise<Zotero.Item> {
+  let item = new Zotero.Item(work.itemType);
   item.libraryID = userLibraryID();
-  item.setField("title", fallback.title);
-  item.setField("date", fallback.year);
-  item.setField("url", url);
-  item.setCreators(
-    fallback.creators.map((creator) => ({ ...creator, creatorType: "author" as const })),
-  );
-  item.setTags([UNRESOLVED_TAG]);
+  item.setField("title", work.title);
+  item.setField("date", work.date);
+  item.setField("url", work.url);
+  item.setCreators(work.creators);
+  item.setTags(work.tags);
   if (collectionIDs.length) {
     item.setCollections(collectionIDs);
   }
@@ -75,33 +94,21 @@ function fallbackOutcome(item: Zotero.Item, existing: boolean): ImportOutcome {
   return { item, existing, method: "caller_metadata", translator: null, attachmentFailures: [] };
 }
 
-// The duplicate keys of the item saveFallbackItem makes: it has no DOI and no ISBN.
-function fallbackDuplicateKeys(url: string, fallback: FallbackMetadata): DuplicateKeys {
-  return {
-    itemType: "document",
-    title: fallback.title,
-    url,
-    date: fallback.year,
-    creators: fallback.creators,
-  };
-}
-
 // The source as the caller describes it. A work the library holds is returned as it is. A PDF source is stored under a new item
 // when the target stores attachments.
 export async function saveFallback(
   url: string,
-  source: FetchedSource | null,
+  source: DownloadedSource | null,
   fallback: FallbackMetadata,
   target: SaveTarget,
 ): Promise<ImportOutcome> {
-  let existing = await findExistingItem(fallbackDuplicateKeys(url, fallback));
-  if (existing) {
-    await fileExistingItem(existing, target.collectionIDs);
-    return fallbackOutcome(existing, true);
-  }
-  let item = await saveFallbackItem(url, fallback, target.collectionIDs);
-  if (target.storeAttachments && source !== null && source.kind === "pdf") {
-    await storePdf(source, item.id);
-  }
-  return fallbackOutcome(item, false);
+  let work = fallbackWorkData(url, fallback);
+  let filed = await fileWork(duplicateKeysFromJSON(work), target.collectionIDs, async () => {
+    let item = await saveFallbackItem(work, target.collectionIDs);
+    if (target.storeAttachments && source !== null && source.kind === "pdf") {
+      await storePdf(source, item.id);
+    }
+    return { item, attachmentFailures: [] };
+  });
+  return fallbackOutcome(filed.item, filed.existing);
 }
