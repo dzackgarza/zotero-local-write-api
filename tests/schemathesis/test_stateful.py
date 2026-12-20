@@ -226,11 +226,12 @@ def test_write_workflow(
             }
         )
         transferred = payload["details"]["transferred"]
-        for field in ("attachments", "notes", "tags", "relations"):
-            assert isinstance(
-                transferred[field], int
-            ), f"transfer counter {field} not int: {transferred!r}"
-        assert transferred["notes"] >= 1, f"expected note transfer: {transferred!r}"
+        assert transferred == {
+            "attachments": 0,
+            "notes": 1,
+            "tags": 1,
+            "relations": 0,
+        }, f"unexpected transfer counters: {transferred!r}"
 
         # Zotero's trash is deferred, so the source's deleted flag is the one
         # value that must be polled (same as live_smoke's _wait_for_deleted).
@@ -246,6 +247,9 @@ def test_write_workflow(
         assert helpers.nfc(keep_tag) in helpers.tag_names(
             target
         ), "kept tag did not transfer to target"
+        assert collection_key in target["data"].get("collections", []), (
+            f"source-only collection did not transfer to target: {target['data'].get('collections')!r}"
+        )
 
         # ── restore the merged source ────────────────────────────
         _send({"operation": "restore_item", "item_key": source_key})
@@ -260,8 +264,9 @@ def test_write_workflow(
         ), "trash_item did not set deleted flag"
 
         # ── final re-read of every retained handle ───────────────
-        # Collection membership is not asserted post-merge: merge_items does not
-        # transfer it in current code, so this only re-reads what must still hold.
+        # Collection membership was asserted immediately after the merge; this
+        # final pass re-reads the handles that remained in use after restore and
+        # trash.
         assert helpers.is_deleted(source_key), "final: source not trashed"
         target = helpers.get_item(target_key)
         assert not target["data"].get("deleted"), "final: target deleted"

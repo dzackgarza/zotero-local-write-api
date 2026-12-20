@@ -302,10 +302,10 @@ item-lookup-live:
     ZOTERO_LIBRARY_ID="${ZOTERO_LIBRARY_ID:-0}" \
     bun run item-lookup:live
 
-[doc("Stateful create/merge/restore/trash workflow proof against a live Zotero")]
+[doc("Stateful and native-merge live endpoint proofs against a real Zotero")]
 [private]
 schemathesis-stateful-live:
-    uv run pytest tests/schemathesis/test_stateful.py -q
+    uv run pytest tests/schemathesis/test_stateful.py tests/schemathesis/test_native_merge.py -q
 
 [doc("Full live API proof: generic fuzz, stateful workflow, client wrapper, lookups, smoke.")]
 [private]

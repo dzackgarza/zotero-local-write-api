@@ -60,54 +60,49 @@ export async function handleCopyItem(data: components["schemas"]["CopyItemReques
   );
 }
 
-// Adds the source's tags that the target lacks; answers how many were added.
-function mergeTags(sourceItem: Zotero.Item, targetItem: Zotero.Item): number {
-  let targetTags = targetItem.getTags() as TagEntry[];
-  let targetTagNames = new Set(targetTags.map((tag) => tag.tag));
-  let added = (sourceItem.getTags() as TagEntry[]).filter((tag) => !targetTagNames.has(tag.tag));
-  targetItem.setTags([...targetTags, ...added]);
-  return added.length;
-}
+type RelationMap = Record<string, string[] | undefined>;
 
-// Adds the source's relation values that the target lacks; answers how many were added.
-function mergeRelations(sourceItem: Zotero.Item, targetItem: Zotero.Item): number {
+function countAddedTagNames(sourceItem: Zotero.Item, targetItem: Zotero.Item): number {
+  let targetNames = new Set((targetItem.getTags() as TagEntry[]).map((tag) => tag.tag));
   let added = 0;
-  let targetRelations = targetItem.getRelations();
-  for (let [predicate, sourceValues] of Object.entries(sourceItem.getRelations())) {
-    let key = predicate as _ZoteroTypes.RelationsPredicate;
-    // getRelations() omits predicates the item has no values for, but zotero-types
-    // models the result as a total Record; read the real runtime type before copying.
-    let existingValues: string[] | undefined = targetRelations[key];
-    let targetValues = existingValues === undefined ? [] : existingValues;
-    let newValues = [...new Set(sourceValues)].filter((value) => !targetValues.includes(value));
-    added += newValues.length;
-    targetRelations = { ...targetRelations, [key]: [...targetValues, ...newValues] };
+  for (let tag of sourceItem.getTags() as TagEntry[]) {
+    if (!targetNames.has(tag.tag)) {
+      targetNames.add(tag.tag);
+      added++;
+    }
   }
-  targetItem.setRelations(targetRelations);
   return added;
 }
 
-// Moves the child items to the new parent; answers how many were moved.
-async function reparent(childIDs: number[], parent: Zotero.Item): Promise<number> {
-  let children = Zotero.Items.get(childIDs);
-  for (let child of children) {
-    child.parentID = parent.id;
-    await child.saveTx();
+function countTransferredRelations(sourceItem: Zotero.Item, targetItem: Zotero.Item): number {
+  let targetRelations = targetItem.getRelations() as RelationMap;
+  let targetUri = Zotero.URI.getItemURI(targetItem);
+  let added = 0;
+  for (let [predicate, sourceValues] of Object.entries(sourceItem.getRelations() as RelationMap)) {
+    if (sourceValues === undefined) {
+      continue;
+    }
+    let existingValues = targetRelations[predicate];
+    if (existingValues === undefined) {
+      existingValues = [];
+    }
+    let seen = new Set(existingValues);
+    for (let value of sourceValues) {
+      if (value === targetUri || seen.has(value)) {
+        continue;
+      }
+      seen.add(value);
+      added++;
+    }
   }
-  return children.length;
+  return added;
 }
 
-// Moves the source's tags, relations, notes and attachments to the target, then trashes
-// the source; the counts are what moved.
-async function mergeIntoTarget(sourceItem: Zotero.Item, targetItem: Zotero.Item) {
-  let tags = mergeTags(sourceItem, targetItem);
-  let relations = mergeRelations(sourceItem, targetItem);
-  await targetItem.saveTx();
-  let notes = await reparent(sourceItem.getNotes(true), targetItem);
-  let attachments = await reparent(sourceItem.getAttachments(true), targetItem);
-  sourceItem.deleted = true;
-  await sourceItem.saveTx();
-  return { attachments, notes, tags, relations };
+function countSourceChildren(item: Zotero.Item): { attachments: number; notes: number } {
+  return {
+    attachments: item.getAttachments(true).length,
+    notes: item.getNotes(true).length,
+  };
 }
 
 export async function handleMergeItems(data: components["schemas"]["MergeItemsRequest"]) {
@@ -122,11 +117,18 @@ export async function handleMergeItems(data: components["schemas"]["MergeItemsRe
   if (!sourceItem.isRegularItem() || !targetItem.isRegularItem()) {
     throw conflict("merge_items requires two regular Zotero items");
   }
-  let transferred = await mergeIntoTarget(sourceItem, targetItem);
+
+  let transferred = {
+    ...countSourceChildren(sourceItem),
+    tags: countAddedTagNames(sourceItem, targetItem),
+    relations: countTransferredRelations(sourceItem, targetItem),
+  };
+
+  await Zotero.Items.merge(targetItem, [sourceItem]);
 
   return successResult("merge_items", {
     source_key: sourceKey,
     target_key: targetKey,
-    transferred: transferred,
+    transferred,
   });
 }

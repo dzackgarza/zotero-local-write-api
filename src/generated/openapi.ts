@@ -1010,9 +1010,13 @@ export interface components {
         source_key: string;
         target_key: string;
         transferred: {
+          /** @description Source child attachments accounted for by Zotero's native merge. A source attachment moved under the target, consolidated into a matching target attachment, or kept in place of the old target attachment each counts once as an accounted-for source attachment, even when the target's live attachment count does not increase. */
           attachments: number;
+          /** @description Source child notes moved to the target by Zotero's native merge. */
           notes: number;
+          /** @description Tag names the source had that the target lacked before the merge. The native merge may also promote an existing target tag from automatic to manual; that promotion does not add a name and is not counted. */
           tags: number;
+          /** @description Distinct source relation values the native merge transfers to the target. Values already on the target and values pointing back at the target are not transfers, and the merged-item replacement relation Zotero synthesizes is not a source relation. */
           relations: number;
         };
       };
