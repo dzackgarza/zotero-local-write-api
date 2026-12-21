@@ -155,8 +155,18 @@ def _base64(data: bytes) -> str:
     return base64.b64encode(data).decode("ascii")
 
 
-def _fixture(label: str) -> dict[str, Any]:
-    """Create an isolated genuine Zotero merge fixture through public endpoints."""
+def _fixture(
+    label: str,
+    *,
+    source_match_annotation: str = "highlight",
+    target_match_annotation: str = "plain",
+) -> dict[str, Any]:
+    """Create an isolated genuine Zotero merge fixture through public endpoints.
+
+    The matching attachments' annotation modes select Zotero's native survivor:
+    an annotated source attachment displaces an unannotated target attachment,
+    while two unannotated attachments leave the target attachment in place.
+    """
     uid = uuid.uuid4().hex[:12]
     items: list[str] = []
     collections: list[str] = []
@@ -223,9 +233,9 @@ def _fixture(label: str) -> dict[str, Any]:
     )
     source_match = add_attachment(
         source,
-        "source matching annotated",
+        f"source matching {source_match_annotation}",
         "source-match.pdf",
-        _pdf_bytes(common_text, annotation="highlight"),
+        _pdf_bytes(common_text, annotation=source_match_annotation),
     )
     source_distinct = add_attachment(
         source,
@@ -235,9 +245,9 @@ def _fixture(label: str) -> dict[str, Any]:
     )
     target_match = add_attachment(
         target,
-        "target matching plain",
+        f"target matching {target_match_annotation}",
         "target-match.pdf",
-        _pdf_bytes(common_text, annotation="plain"),
+        _pdf_bytes(common_text, annotation=target_match_annotation),
     )
 
     source_tag = f"native-{label}-source-only-{uid}"
@@ -446,6 +456,99 @@ def test_native_merge_public_endpoint_full_state() -> None:
                 "deleted": True,
                 "parent": target,
                 "annotated": False,
+                "replaces": [],
+            },
+        }
+    finally:
+        _cleanup(fixture)
+
+
+def test_native_merge_reverse_attachment_survivor() -> None:
+    """With no source annotations, Zotero keeps the target attachment instead.
+
+    The audit's reverse-survivor witness has the same one live attachment before
+    and after, so target cardinality alone cannot distinguish the outcomes. The
+    counters are source-derived: the consolidated source attachment is accounted
+    for even though it is the one that gets trashed.
+    """
+    fixture = _fixture(
+        "reverse",
+        source_match_annotation="plain",
+        target_match_annotation="plain",
+    )
+    try:
+        source = fixture["source"]
+        target = fixture["target"]
+
+        payload = _write(
+            {"operation": "merge_items", "source_key": source, "target_key": target}
+        )
+        assert payload["details"] == {
+            "source_key": source,
+            "target_key": target,
+            "transferred": {
+                "attachments": 2,
+                "notes": 1,
+                "tags": 1,
+                "relations": 1,
+            },
+        }
+
+        assert helpers.wait_for(lambda: helpers.is_deleted(source))
+        _reload_items(fixture["items"])
+
+        children = {child["key"]: child for child in helpers.get_children(target)}
+        assert set(children) == {
+            fixture["source_distinct"],
+            fixture["source_note"],
+            fixture["target_note"],
+            fixture["target_match"],
+        }
+        assert all(child["data"]["parentItem"] == target for child in children.values())
+
+        source_note = children[fixture["source_note"]]["data"]["note"]
+        assert f'data-attachment-key="{fixture["target_match"]}"' in source_note
+        assert f'data-attachment-key="{fixture["source_match"]}"' not in source_note
+
+        source_match_uri = _item_uri(fixture["source_match"])
+        attachment_facts = _js(
+            "const lib = Zotero.Libraries.userLibraryID;"
+            "const get = key => Zotero.Items.getByLibraryAndKey(lib, key);"
+            "const rp = Zotero.Relations.replacedItemPredicate;"
+            "const fact = async key => {"
+            "  const item = get(key);"
+            "  return {"
+            "    deleted: item.deleted,"
+            "    parent: item.parentKey,"
+            "    annotated: await item.hasEmbeddedAnnotations(),"
+            "    replaces: item.getRelations()[rp] || []"
+            "  };"
+            "};"
+            "return {"
+            f"source_match: await fact('{fixture['source_match']}'), "
+            f"target_match: await fact('{fixture['target_match']}'), "
+            f"source_distinct: await fact('{fixture['source_distinct']}')"
+            "};"
+        )
+        assert attachment_facts == {
+            "source_match": {
+                # Zotero trashes the consolidated source attachment without
+                # reparenting it; its live replacement is the target attachment.
+                "deleted": True,
+                "parent": source,
+                "annotated": False,
+                "replaces": [],
+            },
+            "target_match": {
+                "deleted": False,
+                "parent": target,
+                "annotated": False,
+                "replaces": [source_match_uri],
+            },
+            "source_distinct": {
+                "deleted": False,
+                "parent": target,
+                "annotated": True,
                 "replaces": [],
             },
         }
