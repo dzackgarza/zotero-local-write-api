@@ -1,41 +1,171 @@
+import * as v from "valibot";
+
 import { bearerAuthFailure } from "./auth";
 import { ApiError, badRequest, errorText } from "./errors";
+import type {
+  components,
+} from "./generated/openapi";
 import {
   type EndpointConstructor,
   type EndpointRequest,
   type EndpointResult,
-  type JsonPayload,
   errorResult,
   jsonResult,
 } from "./responses";
 
+type IntakeSource = components["schemas"]["IntakeSource"];
+type IntakeSourcesResponse = components["schemas"]["IntakeSourcesResponse"];
+type IntakeSuccessResponse = components["schemas"]["IntakeSuccessResponse"];
+
+const nonBlankString = v.pipe(
+  v.string(),
+  v.check((value) => value.trim().length > 0, "must be a non-empty string"),
+);
+
+function safeRelativePath(value: string): boolean {
+  return (
+    !value.startsWith("/") &&
+    !value.includes("\\") &&
+    !value.split("/").includes("..") &&
+    !value.split("/").includes("")
+  );
+}
+
+function isSafeExecutableName(value: string): boolean {
+  return safeRelativePath(value) || /^[A-Za-z0-9._-]+$/.test(value);
+}
+
+const INTAKE_DOMAIN = "intake-domain";
+
+type DiagnosticFn = (ctx: { pluginLabel?: string }) => string;
+type IntakeDomainIssue = v.BaseIssue<unknown> & {
+  expected: typeof INTAKE_DOMAIN;
+  received: string; // encodes the diagnostic key/payload
+};
+
+// Diagnostic is stored as `received` in the form "msg:<text>" or "fn:<json>"
+// Actually simpler: store a global map keyed by a unique id per issue.
+let diagnosticSeq = 0;
+const diagnostics = new Map<string, DiagnosticFn>();
+
+function registerDiagnostic(fn: DiagnosticFn): string {
+  const id = `intake:${++diagnosticSeq}`;
+  diagnostics.set(id, fn);
+  return id;
+}
+
+function clearDiagnostics(): void {
+  diagnostics.clear();
+}
+
+function withDiagnostic(
+  message: string | DiagnosticFn,
+): { message: string; expected: typeof INTAKE_DOMAIN; received: string } {
+  const fn = typeof message === "function" ? message : () => message;
+  return {
+    message: typeof message === "string" ? message : "intake manifest validation failed",
+    expected: INTAKE_DOMAIN,
+    received: registerDiagnostic(fn),
+  };
+}
+
+function executableDiagnostic(value: unknown): string | null {
+  if (typeof value === "string" && !isSafeExecutableName(value)) {
+    return "command must be an interpreter name or a safe relative path";
+  }
+  return null;
+}
+
+function regexDiagnostic(pattern: unknown): string | null {
+  if (typeof pattern !== "string") return null;
+  try {
+    new RegExp(pattern, "i");
+    return null;
+  } catch (error) {
+    return `has an invalid inputPattern: ${String(error)}`;
+  }
+}
+
+const IntakePluginSchema = v.pipe(
+  v.object({
+    id: nonBlankString,
+    name: nonBlankString,
+    description: nonBlankString,
+    version: nonBlankString,
+    command: v.pipe(
+      v.array(nonBlankString),
+      v.nonEmpty("must be a non-empty array of non-empty strings"),
+      v.rawCheck(({ dataset, addIssue }) => {
+        if (!Array.isArray(dataset.value) || dataset.value.length === 0) return;
+        const diagnostic = executableDiagnostic(dataset.value[0]);
+        if (diagnostic) {
+          addIssue(withDiagnostic(({ pluginLabel }) =>
+            `${pluginLabel ?? "plugin"} ${diagnostic}`,
+          ) as any);
+        }
+      }),
+    ),
+    inputPattern: nonBlankString,
+    example: v.optional(nonBlankString),
+    sourceUrlTemplate: nonBlankString,
+  }),
+  v.rawCheck(({ dataset, addIssue }) => {
+    if (!dataset.typed) return;
+    const plugin = dataset.value;
+    const diagnostic = regexDiagnostic(plugin.inputPattern);
+    if (diagnostic) {
+      addIssue(
+        withDiagnostic(({ pluginLabel }) =>
+          `${pluginLabel ?? "plugin"} ${diagnostic}`,
+        ) as any,
+      );
+    }
+  }),
+  v.rawCheck(({ dataset, addIssue }) => {
+    if (!dataset.typed) return;
+    if (!/\{(?:id|encodedId|rawId)\}/.test(dataset.value.sourceUrlTemplate)) {
+      addIssue(withDiagnostic("sourceUrlTemplate needs an {id} placeholder") as any);
+    }
+  }),
+);
+
 /** One resolver as declared by the independently versioned plugin repository. */
-export type IntakePlugin = {
-  id: string;
-  name: string;
-  description: string;
-  version: string;
-  command: string[];
-  inputPattern: string;
-  example?: string;
-  sourceUrlTemplate: string;
-};
+export type IntakePlugin = v.InferOutput<typeof IntakePluginSchema>;
 
-export type IntakeManifest = {
-  schemaVersion: number;
-  name: string;
-  version: string;
-  files: string[];
-  plugins: IntakePlugin[];
-};
+const IntakeManifestSchema = v.pipe(
+  v.object({
+    schemaVersion: v.literal(1, "unsupported intake plugin manifest schemaVersion"),
+    name: nonBlankString,
+    version: nonBlankString,
+    files: v.pipe(
+      v.array(nonBlankString),
+      v.nonEmpty("must be a non-empty array of non-empty strings"),
+      v.rawCheck(({ dataset, addIssue }) => {
+        if (!dataset.typed) return;
+        if (!dataset.value.every(safeRelativePath)) {
+          addIssue(withDiagnostic("manifest files must be safe relative paths") as any);
+        }
+      }),
+    ),
+    plugins: v.pipe(
+      v.array(IntakePluginSchema),
+      v.nonEmpty("must be a non-empty array"),
+      v.rawCheck(({ dataset, addIssue }) => {
+        if (!dataset.typed) return;
+        const seen = new Set<string>();
+        for (const plugin of dataset.value) {
+          if (seen.has(plugin.id)) {
+            addIssue(withDiagnostic(`duplicate intake plugin id: ${plugin.id}`) as any);
+            return;
+          }
+          seen.add(plugin.id);
+        }
+      }),
+    ),
+  }),
+);
 
-export type IntakeEnvelope = {
-  plugin: string;
-  id: string;
-  bibtex: string;
-  sourceUrl: string;
-  fetchedAt: string;
-};
+export type IntakeManifest = v.InferOutput<typeof IntakeManifestSchema>;
 
 type IntakeRequest = EndpointRequest & {
   pathname: string;
@@ -58,29 +188,96 @@ export type IntakeSpawner = (
 const MAX_OUTPUT_BYTES = 1024 * 1024;
 const DEFAULT_TIMEOUT_MS = 30000;
 
-let registeredIntakePaths: string[] = [];
+/**
+ * Dynamic intake routes owned by this module. The constructor is stored so
+ * teardown removes only a route that still belongs to this registration.
+ */
+let registeredIntakeEndpoints: Array<{ path: string; endpoint: EndpointConstructor }> = [];
 
-function text(value: unknown, label: string): string {
-  if (typeof value !== "string" || value.trim() === "") {
-    throw new Error(`${label} must be a non-empty string`);
+function pluginLabelFromPath(issue: v.BaseIssue<unknown>): string | undefined {
+  const path = issue.path ?? [];
+  if (path[0]?.key !== "plugins" || typeof path[1]?.key !== "number") return undefined;
+  const index = path[1].key as number;
+  const entry = (path[1] as { value?: unknown }).value;
+  if (isRecord(entry) && typeof entry.id === "string" && entry.id.trim()) {
+    return `plugin ${entry.id}`;
   }
-  return value;
+  return `plugin ${index}`;
 }
 
-function stringArray(value: unknown, label: string): string[] {
-  if (!Array.isArray(value) || value.length === 0 || value.some((item) => typeof item !== "string" || item.trim() === "")) {
-    throw new Error(`${label} must be a non-empty array of non-empty strings`);
+
+function structuralMessage(issue: v.BaseIssue<unknown>): string {
+  const path = issue.path ?? [];
+  if (path[0]?.key === "plugins" && typeof path[1]?.key === "number") {
+    const index = path[1].key as number;
+    const pluginLabel = pluginLabelFromPath(issue) ?? `plugin ${index}`;
+    const entry = (path[1] as { value?: unknown }).value;
+    if (!isRecord(entry)) return `manifest plugin ${index} must be an object`;
+    const field = path[2]?.key;
+    if (field === "id") return `${pluginLabel} id must be a non-empty string`;
+    if (field === "name") return `${pluginLabel} name must be a non-empty string`;
+    if (field === "description") return `${pluginLabel} description must be a non-empty string`;
+    if (field === "version") return `${pluginLabel} version must be a non-empty string`;
+    if (field === "command") {
+      if (path.length === 2 || (path.length > 2 && typeof path[2]?.key === "number")) {
+        return `${pluginLabel} command must be a non-empty array of non-empty strings`;
+      }
+      return `${pluginLabel} command must be a non-empty array of non-empty strings`;
+    }
+    if (field === "inputPattern") return `${pluginLabel} inputPattern must be a non-empty string`;
+    if (field === "sourceUrlTemplate") return `${pluginLabel} sourceUrlTemplate must be a non-empty string`;
+    if (field === "example") return `${pluginLabel} example must be a non-empty string`;
+    return `${pluginLabel} ${String(field)} must be valid`;
   }
-  return value as string[];
+  if (path[0]?.key === "plugins") return "manifest plugins must be a non-empty array";
+  if (path[0]?.key === "files") return "manifest files must be a non-empty array of non-empty strings";
+  if (path[0]?.key === "schemaVersion") {
+    const received = (path[0] as { value?: unknown }).value;
+    return `unsupported intake plugin manifest schemaVersion: ${String(received)}`;
+  }
+  if (path[0]?.key === "name") return "manifest name must be a non-empty string";
+  if (path[0]?.key === "version") return "manifest version must be a non-empty string";
+  return `intake plugin manifest: ${issue.message}`;
 }
 
-function safeRelativePath(value: string): boolean {
-  return (
-    !value.startsWith("/") &&
-    !value.includes("\\") &&
-    !value.split("/").includes("..") &&
-    !value.split("/").includes("")
-  );
+function isDomainIssue(issue: v.BaseIssue<unknown>): issue is IntakeDomainIssue {
+  return (issue as { expected?: unknown }).expected === INTAKE_DOMAIN &&
+    typeof (issue as { received?: unknown }).received === "string" &&
+    diagnostics.has((issue as { received: string }).received);
+}
+
+function formatManifestIssue(issue: v.BaseIssue<unknown>): string {
+  // Compound-invalid manifests: a structural command-array issue may need to be
+  // rendered as the unsafe-first-executable diagnostic when the first element is
+  // an unsafe string (baseline precedence). Use the issue path's input rather
+  // than rescanning the manifest.
+  const path = issue.path ?? [];
+  if (!isDomainIssue(issue) && path[0]?.key === "plugins" && typeof path[1]?.key === "number" && path[2]?.key === "command" && typeof path[3]?.key === "number") {
+    const commandValue = (path[2] as { value?: unknown }).value;
+    if (Array.isArray(commandValue)) {
+      const diagnostic = executableDiagnostic(commandValue[0]);
+      if (diagnostic) {
+        return `${pluginLabelFromPath(issue) ?? `plugin ${String(path[1].key)}`} ${diagnostic}`;
+      }
+    }
+  }
+
+  if (isDomainIssue(issue)) {
+    const diagnostic = diagnostics.get(issue.received)!;
+    const pluginLabel = pluginLabelFromPath(issue);
+    const message = diagnostic({ pluginLabel });
+    // Plugin object-level checks (e.g. template placeholder) need plugin context.
+    if (path[0]?.key === "plugins" && typeof path[1]?.key === "number" && path[2] === undefined && pluginLabel && !message.startsWith(pluginLabel)) {
+      return `${pluginLabel} ${message}`;
+    }
+    return message;
+  }
+
+  return structuralMessage(issue);
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
 }
 
 /** Parse the plugin repository's manifest; this is the startup discovery step. */
@@ -91,67 +288,19 @@ export function parseIntakeManifest(source: string): IntakeManifest {
   } catch (error) {
     throw new Error(`intake plugin manifest is not JSON: ${String(error)}`);
   }
-  if (!parsed || typeof parsed !== "object") {
+  if (!isRecord(parsed)) {
     throw new Error("intake plugin manifest must be an object");
   }
-  const raw = parsed as Record<string, unknown>;
-  if (raw.schemaVersion !== 1) {
-    throw new Error(`unsupported intake plugin manifest schemaVersion: ${String(raw.schemaVersion)}`);
-  }
-  const files = stringArray(raw.files, "manifest files");
-  if (!files.every(safeRelativePath)) {
-    throw new Error("manifest files must be safe relative paths");
-  }
-  const rawPlugins = raw.plugins;
-  if (!Array.isArray(rawPlugins) || rawPlugins.length === 0) {
-    throw new Error("manifest plugins must be a non-empty array");
-  }
-  const seen = new Set<string>();
-  const plugins: IntakePlugin[] = rawPlugins.map((entry, index) => {
-    if (!entry || typeof entry !== "object") {
-      throw new Error(`manifest plugin ${index} must be an object`);
-    }
-    const plugin = entry as Record<string, unknown>;
-    const id = text(plugin.id, `plugin ${index} id`);
-    if (seen.has(id)) {
-      throw new Error(`duplicate intake plugin id: ${id}`);
-    }
-    seen.add(id);
-    const command = stringArray(plugin.command, `plugin ${id} command`);
-    if (!safeRelativePath(command[0]) && !/^[A-Za-z0-9._-]+$/.test(command[0])) {
-      throw new Error(`plugin ${id} command must be an interpreter name or a safe relative path`);
-    }
-    const pattern = text(plugin.inputPattern, `plugin ${id} inputPattern`);
+  const result = v.safeParse(IntakeManifestSchema, parsed);
+  if (!result.success) {
     try {
-      new RegExp(pattern, "i");
-    } catch (error) {
-      throw new Error(`plugin ${id} has an invalid inputPattern: ${String(error)}`);
+      throw new Error(formatManifestIssue(result.issues[0]!));
+    } finally {
+      clearDiagnostics();
     }
-    const template = text(plugin.sourceUrlTemplate, `plugin ${id} sourceUrlTemplate`);
-    if (!/\{(?:id|encodedId|rawId)\}/.test(template)) {
-      throw new Error(`plugin ${id} sourceUrlTemplate needs an {id} placeholder`);
-    }
-    if (typeof plugin.example !== "undefined") {
-      text(plugin.example, `plugin ${id} example`);
-    }
-    return {
-      id,
-      name: text(plugin.name, `plugin ${id} name`),
-      description: text(plugin.description, `plugin ${id} description`),
-      version: text(plugin.version, `plugin ${id} version`),
-      command,
-      inputPattern: pattern,
-      sourceUrlTemplate: template,
-      ...(typeof plugin.example === "string" ? { example: plugin.example } : {}),
-    };
-  });
-  return {
-    schemaVersion: 1,
-    name: text(raw.name, "manifest name"),
-    version: text(raw.version, "manifest version"),
-    files,
-    plugins,
-  };
+  }
+  clearDiagnostics();
+  return result.output;
 }
 
 /** Canonical provenance URL. `{rawId}` is for identifiers whose separators are part of the URL path. */
@@ -167,7 +316,7 @@ export function intakeEnvelope(
   id: string,
   bibtex: string,
   fetchedAt: string,
-): IntakeEnvelope {
+): IntakeSuccessResponse {
   return {
     plugin: plugin.id,
     id,
@@ -177,19 +326,28 @@ export function intakeEnvelope(
   };
 }
 
-export function intakeSourcesPayload(manifest: IntakeManifest): JsonPayload {
+export function intakePluginPath(pluginId: string): string {
+  return `${INTAKE_PATH_PREFIX}/${pluginId}/:id`;
+}
+
+export function intakeSourcesPayload(manifest: IntakeManifest): IntakeSourcesResponse {
   return {
     version: manifest.version,
-    sources: manifest.plugins.map((plugin) => ({
-      id: plugin.id,
-      name: plugin.name,
-      description: plugin.description,
-      version: plugin.version,
-      inputPattern: plugin.inputPattern,
-      ...(plugin.example ? { example: plugin.example } : {}),
-      endpoint: `${INTAKE_PATH_PREFIX}/${plugin.id}/:id`,
-      sourceUrlTemplate: plugin.sourceUrlTemplate,
-    })),
+    sources: manifest.plugins.map((plugin): IntakeSource => {
+      const source: IntakeSource = {
+        id: plugin.id,
+        name: plugin.name,
+        description: plugin.description,
+        version: plugin.version,
+        inputPattern: plugin.inputPattern,
+        endpoint: intakePluginPath(plugin.id),
+        sourceUrlTemplate: plugin.sourceUrlTemplate,
+      };
+      if (plugin.example) {
+        source.example = plugin.example;
+      }
+      return source;
+    }),
   };
 }
 
@@ -367,7 +525,7 @@ function resolveConstructor(
         }
         return jsonResult(
           200,
-          intakeEnvelope(plugin, id, bibtex, new Date().toISOString()) as unknown as JsonPayload,
+          intakeEnvelope(plugin, id, bibtex, new Date().toISOString()),
         );
       } catch (error) {
         return failureResult(request, plugin.id, error);
@@ -398,22 +556,44 @@ export function registerIntakeEndpoints(
   targetDir: string,
   spawn: IntakeSpawner = zoteroSpawner,
 ): string[] {
-  unregisterIntakeEndpoints();
-  const paths: string[] = [];
-  Zotero.Server.Endpoints[INTAKE_SOURCES_PATH] = sourcesConstructor(manifest);
-  paths.push(INTAKE_SOURCES_PATH);
+  const planned: Array<{ path: string; endpoint: EndpointConstructor }> = [
+    { path: INTAKE_SOURCES_PATH, endpoint: sourcesConstructor(manifest) },
+  ];
   for (const plugin of manifest.plugins) {
-    const path = `${INTAKE_PATH_PREFIX}/${plugin.id}/:id`;
-    Zotero.Server.Endpoints[path] = resolveConstructor(plugin, targetDir, spawn);
-    paths.push(path);
+    planned.push({
+      path: intakePluginPath(plugin.id),
+      endpoint: resolveConstructor(plugin, targetDir, spawn),
+    });
   }
-  registeredIntakePaths = paths;
-  return paths.slice();
+
+  const existing = Zotero.Server.Endpoints as Record<string, unknown>;
+  const ownedByPath = new Map(registeredIntakeEndpoints.map((entry) => [entry.path, entry.endpoint]));
+  const conflicts = planned
+    .map((entry) => entry.path)
+    .filter((path) => {
+      if (!Object.prototype.hasOwnProperty.call(existing, path)) return false;
+      const owned = ownedByPath.get(path);
+      // Allow replacing only the constructor this module currently owns.
+      return owned === undefined || existing[path] !== owned;
+    });
+  if (conflicts.length > 0) {
+    throw new Error(`intake endpoint path already registered: ${conflicts[0]}`);
+  }
+
+  // Remove only routes still owned by the previous intake registration.
+  unregisterIntakeEndpoints();
+  for (const entry of planned) {
+    Zotero.Server.Endpoints[entry.path] = entry.endpoint;
+  }
+  registeredIntakeEndpoints = planned;
+  return planned.map((entry) => entry.path);
 }
 
 export function unregisterIntakeEndpoints(): void {
-  for (const path of registeredIntakePaths) {
-    Reflect.deleteProperty(Zotero.Server.Endpoints, path);
+  for (const entry of registeredIntakeEndpoints) {
+    if (Zotero.Server.Endpoints[entry.path] === entry.endpoint) {
+      Reflect.deleteProperty(Zotero.Server.Endpoints, entry.path);
+    }
   }
-  registeredIntakePaths = [];
+  registeredIntakeEndpoints = [];
 }

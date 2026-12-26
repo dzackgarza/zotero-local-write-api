@@ -23,7 +23,6 @@ let AttachEndpoint: EndpointConstructor | undefined;
 let WriteEndpoint: EndpointConstructor | undefined;
 let VersionEndpoint: EndpointConstructor | undefined;
 let OpenApiEndpoint: EndpointConstructor | undefined;
-let intakePaths: string[] = [];
 let PLUGIN_CAPABILITIES = [
   "attach",
   "attach_bytes",
@@ -53,9 +52,9 @@ let PLUGIN_CAPABILITIES = [
   "intake_resolve",
 ];
 
-// The request path of each endpoint the add-on registers.
-function endpointPaths(): string[] {
-  return [FULLTEXT_ATTACH_PATH, LOCAL_WRITE_PATH, VERSION_PATH, OPENAPI_PATH, ...intakePaths];
+// The static request paths owned by this bootstrap module.
+function staticEndpointPaths(): string[] {
+  return [FULLTEXT_ATTACH_PATH, LOCAL_WRITE_PATH, VERSION_PATH, OPENAPI_PATH];
 }
 
 function pluginVersionPayload(): JsonPayload {
@@ -258,13 +257,19 @@ async function startup({
   // Plugin discovery is a startup step: the manifest bundled in the XPI is
   // validated here, its declared files are materialized into the profile, and
   // one /intake/<id>/:id route is registered for every discovered resolver.
+  // Intake owns its own route registry and teardown.
   try {
     let pluginsDirURI = pluginRootURI + "intake-plugins/";
     let manifest = await loadIntakeManifest(pluginsDirURI);
     let targetDir = Zotero.getProfileDirectory().path + "/local-write-api/intake-plugins";
     await stageIntakePlugins(pluginsDirURI, manifest, targetDir);
-    intakePaths = registerIntakeEndpoints(manifest, targetDir);
-    log("Registered " + String(manifest.plugins.length) + " intake endpoints and " + INTAKE_SOURCES_PATH);
+    let intakePaths = registerIntakeEndpoints(manifest, targetDir);
+    log(
+      "Registered " +
+        String(intakePaths.length - 1) +
+        " intake endpoints and " +
+        INTAKE_SOURCES_PATH,
+    );
   } catch (error) {
     log("Intake endpoints could not be registered: " + String(error));
   }
@@ -439,18 +444,18 @@ function onMainWindowUnload({ window }: { window: Window }): void {
 // Reflect.deleteProperty is the non-syntactic form of `delete obj[key]`; the
 // endpoint registry is keyed by request path, so the key is always computed.
 function unregisterEndpoints(): void {
-  for (let path of endpointPaths()) {
+  for (let path of staticEndpointPaths()) {
     Reflect.deleteProperty(Zotero.Server.Endpoints, path);
   }
   unregisterIntakeEndpoints();
-  intakePaths = [];
   AttachEndpoint = undefined;
   WriteEndpoint = undefined;
   VersionEndpoint = undefined;
   OpenApiEndpoint = undefined;
-  for (let path of endpointPaths()) {
+  for (let path of staticEndpointPaths()) {
     log("Unregistered " + path + " endpoint");
   }
+  log("Unregistered " + INTAKE_PATH_PREFIX + "/* intake endpoints");
 }
 
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
